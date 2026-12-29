@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    compileSdk 33
+
+    defaultConfig {
+        applicationId "com.kimia.launcher"
+        minSdk 26
+        targetSdk 33
+        versionCode 1
+        versionName "1.0"
+    }
+
+    // The repository uses a flat layout shared with the offline (non-Gradle)
+    // build pipeline in tools/build-apk.sh:
+    //   app/AndroidManifest.xml, app/res/, app/src/<package path>/
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs 'src'
+            res.srcDirs 'res'
+        }
+    }
+
+    signingConfigs {
+        release {
+            // Debug-grade key committed for CI convenience; replace for real
+            // distribution (see docs/BUILDING.md).
+            storeFile rootProject.file('tools/keystore/debug.keystore')
+            storePassword 'android'
+            keyAlias 'kimia'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = '1.8'
+    }
+}
+
+// Intentionally no dependencies: kotlin-stdlib is injected by the Kotlin
+// plugin; everything else is the Android framework.
+dependencies {
+}
