@@ -56,6 +56,11 @@ class AppDrawerView(
 
     /**
      * Sliding-window lazy grid. See class notes above for the threading rules.
+     *
+     * Attachment truth is the VIEW ITSELF (view.parent === this): there is NO
+     * parallel attached-map, because a diverging map caused
+     * "child already has a parent" crashes. rowViews is a detached-capable
+     * pool keyed by row key; every mutation re-checks the real parent.
      */
     private inner class LazyGridView(context: Context) : ViewGroup(context) {
 
@@ -65,9 +70,6 @@ class AppDrawerView(
         private val touchSlop = (resources.displayMetrics.density * 8).toInt()
         private var velocityTracker: android.view.VelocityTracker? = null
         private var pendingWindowUpdate = false
-
-        /** Currently attached row views (key -> view); excludes emptyView. */
-        val attachedViews = HashMap<String, LinearLayout>()
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -106,6 +108,8 @@ class AppDrawerView(
         /**
          * Attaches rows intersecting the viewport, detaches the rest.
          * NEVER call from onMeasure/onLayout (see class notes).
+         * Idempotent under any call pattern: attachment is decided from
+         * view.parent, never from bookkeeping that can diverge.
          */
         fun updateWindow() {
             if (measuredWidth == 0 || measuredHeight == 0) {
@@ -125,9 +129,11 @@ class AppDrawerView(
                 if (rowBottom < top) continue
                 if (rowTop > bottom) break
                 visibleKeys.add(row.key)
-                var view = attachedViews[row.key]
-                if (view == null) {
-                    view = obtainRowView(row)
+                val view = obtainRowView(row)
+                val parent = view.parent
+                if (parent !== this) {
+                    // defensively detach from any (stale) parent before adding
+                    (parent as? ViewGroup)?.removeView(view)
                     addView(view, FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, row.heightPx, Gravity.TOP))
                     view.measure(
@@ -140,16 +146,30 @@ class AppDrawerView(
                 view.layout(0, 0, w, row.heightPx)
             }
 
-            // detach rows that left the window
-            val iterator = attachedViews.entries.iterator()
-            while (iterator.hasNext()) {
-                val entry = iterator.next()
-                if (entry.key !in visibleKeys) {
-                    removeView(entry.value)
-                    iterator.remove()
+            // detach rows whose key left the window (truth = child.tag key)
+            var i = childCount - 1
+            while (i >= 0) {
+                val child = getChildAt(i)
+                if (child !== emptyView) {
+                    val key = child.tag as? String
+                    if (key == null || key !in visibleKeys) {
+                        removeViewAt(i)
+                    }
                 }
+                i--
             }
             emptyView.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+            trimPool()
+        }
+
+        /** Drops detached pool entries beyond a sane bound (memory safety). */
+        private fun trimPool() {
+            if (rowViews.size <= 96) return
+            val it = rowViews.entries.iterator()
+            while (it.hasNext() && rowViews.size > 48) {
+                val entry = it.next()
+                if (entry.value.parent == null) it.remove()
+            }
         }
 
         override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
@@ -400,7 +420,6 @@ class AppDrawerView(
         scrollOffset = scrollOffset.coerceIn(0, maxScroll())
         // reset the pool: data changed, all cached row views are stale
         rowViews.clear()
-        listContainer.attachedViews.clear()
         var i = listContainer.childCount - 1
         while (i >= 0) {
             val child = listContainer.getChildAt(i)
@@ -449,7 +468,10 @@ class AppDrawerView(
                 setPadding(dp(4), 0, dp(4), 0)
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
             }
-            val container = LinearLayout(context).apply { addView(tv) }
+            val container = LinearLayout(context).apply {
+                addView(tv)
+                tag = row.key  // window-detach key (truth for updateWindow)
+            }
             rowViews[row.key] = container
             container
         } else {
@@ -474,6 +496,7 @@ class AppDrawerView(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 container.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
             }
+            container.tag = row.key  // window-detach key (truth for updateWindow)
             bindAppsRow(container, row)
             rowViews[row.key] = container
             container
