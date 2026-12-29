@@ -69,10 +69,10 @@
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView$bindAppsRow$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView$showRecents$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView$Host.class
-/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView$LazyGridView.class
-/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView$LazyGridView$animateScroll$runner$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView$Row.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView$Row$Companion.class
+/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView$LazyGridView.class
+/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView$LazyGridView$animateScroll$runner$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView$4.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/DragController$DropTarget.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/DragController$WorkspaceDragData.class

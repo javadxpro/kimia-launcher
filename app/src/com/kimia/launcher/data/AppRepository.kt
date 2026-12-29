@@ -152,6 +152,10 @@ class AppRepository(private val context: Context, private val prefs: LauncherPre
     fun loadIconBlocking(app: AppInfo, sizePx: Int): Bitmap? =
         iconCache.get(app.component, app.pkg, sizePx)
 
+    /** Memory-cache-only fast path for synchronous UI binding (no I/O). */
+    fun iconFromMemory(app: AppInfo, sizePx: Int): Bitmap? =
+        iconCache.getMem(app.component, sizePx)
+
     fun clearIconDiskCache() = iconCache.clearDisk()
 
     /** Icon rendering pipeline (memory LRU + disk cache + lazy drawable rasterization). */

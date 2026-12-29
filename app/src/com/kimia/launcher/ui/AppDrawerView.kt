@@ -23,6 +23,17 @@ import com.kimia.launcher.data.LauncherPrefs
 /**
  * App drawer: search + alphabetical sections + recents row over a custom
  * lazy-recycling vertical grid. Pure framework Views (no androidx).
+ *
+ * LazyGridView implementation notes (stability-critical):
+ *  - Rows are attached/detached ONLY from updateWindow(), which must be called
+ *    from event contexts (scroll, data change, post-layout), NEVER from
+ *    onMeasure/onLayout — attaching children during a layout pass triggers an
+ *    infinite requestLayout loop (the "rows flicker / items appear and vanish"
+ *    bug this view previously had).
+ *  - Row views live in a detached pool ([rowViews]); scrolling only changes
+ *    translationY and swaps which pool entries are attached.
+ *  - Icons bind from the memory cache synchronously; only true misses go async,
+ *    so rebinds never flash.
  */
 class AppDrawerView(
     context: Context,
@@ -36,20 +47,36 @@ class AppDrawerView(
         fun onAppLongClicked(app: AppInfo): Boolean
     }
 
-    /** RecyclerView-style lazy grid: renders only visible rows, recycles cells. */
+    private class Row(val key: String, val heightPx: Int, val kind: Int) {
+        companion object {
+            const val SECTION = 0
+            const val APPS = 1
+        }
+    }
+
+    /**
+     * Sliding-window lazy grid. See class notes above for the threading rules.
+     */
     private inner class LazyGridView(context: Context) : ViewGroup(context) {
 
         private var downY = 0f
         private var lastY = 0f
         private var dragging = false
         private val touchSlop = (resources.displayMetrics.density * 8).toInt()
-
         private var velocityTracker: android.view.VelocityTracker? = null
+        private var pendingWindowUpdate = false
+
+        /** Currently attached row views (key -> view); excludes emptyView. */
+        val attachedViews = HashMap<String, LinearLayout>()
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val h = MeasureSpec.getSize(heightMeasureSpec)
             setMeasuredDimension(w, h)
+            emptyView.measure(
+                MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
+            )
             for (i in 0 until childCount) {
                 val child = getChildAt(i)
                 if (child === emptyView) continue
@@ -59,22 +86,70 @@ class AppDrawerView(
                     MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY)
                 )
             }
-            renderVisible()
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            // Rows keep bounds (0,0,w,rowHeight) and are moved by translationY
-            // (set in renderVisible) — without an explicit layout() call the
-            // children would keep zero-size bounds and render nothing.
+            val w = r - l
+            emptyView.layout(0, 0, w, b - t)
             for (i in 0 until childCount) {
                 val child = getChildAt(i)
-                if (child === emptyView) {
-                    child.layout(l, t, r, b)
-                    continue
-                }
-                val lp = child.layoutParams as? FrameLayout.LayoutParams ?: continue
-                child.layout(0, 0, r - l, lp.height)
+                if (child === emptyView) continue
+                child.layout(0, 0, w, child.measuredHeight.coerceAtLeast(1))
             }
+            if (pendingWindowUpdate) {
+                pendingWindowUpdate = false
+                // outside the layout pass: next frame
+                post { updateWindow() }
+            }
+        }
+
+        /**
+         * Attaches rows intersecting the viewport, detaches the rest.
+         * NEVER call from onMeasure/onLayout (see class notes).
+         */
+        fun updateWindow() {
+            if (measuredWidth == 0 || measuredHeight == 0) {
+                pendingWindowUpdate = true
+                return
+            }
+            val w = measuredWidth
+            val top = scrollOffset
+            val bottom = scrollOffset + measuredHeight
+
+            var y = 0
+            val visibleKeys = HashSet<String>()
+            for (row in rows) {
+                val rowTop = y
+                val rowBottom = y + row.heightPx
+                y = rowBottom
+                if (rowBottom < top) continue
+                if (rowTop > bottom) break
+                visibleKeys.add(row.key)
+                var view = attachedViews[row.key]
+                if (view == null) {
+                    view = obtainRowView(row)
+                    addView(view, FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, row.heightPx, Gravity.TOP))
+                    view.measure(
+                        MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(row.heightPx, MeasureSpec.EXACTLY)
+                    )
+                }
+                // position immediately so no frame is lost
+                view.translationY = rowTop.toFloat()
+                view.layout(0, 0, w, row.heightPx)
+            }
+
+            // detach rows that left the window
+            val iterator = attachedViews.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (entry.key !in visibleKeys) {
+                    removeView(entry.value)
+                    iterator.remove()
+                }
+            }
+            emptyView.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
         }
 
         override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
@@ -117,7 +192,7 @@ class AppDrawerView(
                     lastY = ev.y
                     if (dy != 0) {
                         scrollOffset = (scrollOffset + dy).coerceIn(0, maxScroll())
-                        renderVisible()
+                        updateWindow()
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -126,11 +201,9 @@ class AppDrawerView(
                     velocityTracker?.recycle()
                     velocityTracker = null
                     dragging = false
-                    // small fling
-                    val fling = (-vy / 3).toInt().coerceIn(-listContainer.height, listContainer.height)
+                    val fling = (-vy / 3).toInt().coerceIn(-measuredHeight, measuredHeight)
                     if (fling != 0) {
-                        val target = (scrollOffset + fling).coerceIn(0, maxScroll())
-                        animateScroll(target)
+                        animateScroll((scrollOffset + fling).coerceIn(0, maxScroll()))
                     }
                 }
             }
@@ -141,15 +214,14 @@ class AppDrawerView(
             val from = scrollOffset
             val delta = target - from
             if (delta == 0) return
-            val startValue = System.currentTimeMillis()
+            val start = System.currentTimeMillis()
             val duration = (260 * prefs.motionIntensity / 100.0).toInt().coerceIn(120, 480)
             val interp = SpringInterpolator(0.85)
-            postInvalidateOnAnimation()
             val runner = object : Runnable {
                 override fun run() {
-                    val t = ((System.currentTimeMillis() - startValue).toFloat() / duration).coerceIn(0f, 1f)
+                    val t = ((System.currentTimeMillis() - start).toFloat() / duration).coerceIn(0f, 1f)
                     scrollOffset = (from + delta * interp.getInterpolation(t)).toInt()
-                    renderVisible()
+                    updateWindow()
                     if (t < 1f) postOnAnimation(this)
                 }
             }
@@ -169,13 +241,7 @@ class AppDrawerView(
     private var rows: List<Row> = emptyList()
     private var scrollOffset = 0
 
-    private class Row(val key: String, val heightPx: Int, val kind: Int) {
-        companion object {
-            const val SECTION = 0
-            const val APPS = 1
-        }
-    }
-
+    /** Detached row pool (both attached and detached views live here). */
     private val rowViews = HashMap<String, LinearLayout>()
 
     private val rowHeightPx: Int = dp(76)
@@ -196,10 +262,15 @@ class AppDrawerView(
         searchWrap.addView(searchBox)
         searchWrap.background = GradientDrawable().apply {
             cornerRadius = dp(14).toFloat()
-            setColor(0x33FFFFFF.toInt())
+            setColor(0x33FFFFFF)
         }
         panel.addView(searchWrap, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
+
+        // category chips (games, social, productivity, ...)
+        chipsRow.isHorizontalScrollBarEnabled = false
+        panel.addView(chipsRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         panel.addView(TextView(context).apply {
             text = str("drawer_recents")
@@ -232,10 +303,6 @@ class AppDrawerView(
         addView(panel, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        // category chips (games, social, productivity, ...)
-        chipsRow.isHorizontalScrollBarEnabled = false
-        panel.addView(chipsRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         searchBox.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -243,53 +310,6 @@ class AppDrawerView(
                 rebuildRows()
             }
         })
-    }
-
-    private fun buildCategoryChips() {
-        val host = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        val present = apps.map { it.category }.distinct().sorted()
-        val chipList = mutableListOf<Int>(-2)
-        for (c in present) if (c != 0) chipList.add(c)  // 0 (GAME) shown via name below
-        if (0 in present) chipList.add(0)
-        for (cat in chipList) {
-            val chip = TextView(context).apply {
-                text = if (cat == -2) "✳" else categoryName(cat)
-                textSize = 12f
-                setTextColor(if (categoryFilter == cat) 0xFFFFFFFF.toInt() else 0xBBFFFFFF.toInt())
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(14).toFloat()
-                    setColor(if (categoryFilter == cat) accentFilter() else 0x22FFFFFF)
-                }
-                setPadding(dp(12), dp(6), dp(12), dp(6))
-                setOnClickListener {
-                    categoryFilter = cat
-                    buildCategoryChips()
-                    rebuildRows()
-                }
-            }
-            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(dp(4), dp(6), dp(4), dp(2))
-            host.addView(chip, lp)
-        }
-        chipsRow.removeAllViews()
-        chipsRow.addView(host)
-    }
-
-    private fun accentFilter(): Int {
-        return 0xFF5FA8DC.toInt()
-    }
-
-    private fun categoryName(category: Int): String = when (category) {
-        android.content.pm.ApplicationInfo.CATEGORY_GAME -> str("category_gaming")
-        android.content.pm.ApplicationInfo.CATEGORY_AUDIO -> str("category_audio")
-        android.content.pm.ApplicationInfo.CATEGORY_VIDEO -> str("category_video")
-        android.content.pm.ApplicationInfo.CATEGORY_IMAGE -> str("category_image")
-        android.content.pm.ApplicationInfo.CATEGORY_SOCIAL -> str("category_social")
-        android.content.pm.ApplicationInfo.CATEGORY_NEWS -> str("category_news")
-        android.content.pm.ApplicationInfo.CATEGORY_MAPS -> str("category_maps")
-        android.content.pm.ApplicationInfo.CATEGORY_PRODUCTIVITY -> str("category_productivity")
-        android.content.pm.ApplicationInfo.CATEGORY_ACCESSIBILITY -> str("category_accessibility")
-        else -> str("category_other")
     }
 
     fun applyGlassStyle(opacity: Int) {
@@ -309,6 +329,49 @@ class AppDrawerView(
         apps = list
         buildCategoryChips()
         rebuildRows()
+    }
+
+    private fun buildCategoryChips() {
+        val host = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val present = apps.map { it.category }.distinct().sorted()
+        val chipList = mutableListOf<Int>(-2)
+        for (c in present) if (c != 0) chipList.add(c)  // 0 (GAME) shown via name below
+        if (0 in present) chipList.add(0)
+        for (cat in chipList) {
+            val chip = TextView(context).apply {
+                text = if (cat == -2) "✳" else categoryName(cat)
+                textSize = 12f
+                setTextColor(if (categoryFilter == cat) 0xFFFFFFFF.toInt() else 0xBBFFFFFF.toInt())
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(if (categoryFilter == cat) 0xFF5FA8DC.toInt() else 0x22FFFFFF)
+                }
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setOnClickListener {
+                    categoryFilter = cat
+                    buildCategoryChips()
+                    rebuildRows()
+                }
+            }
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.setMargins(dp(4), dp(6), dp(4), dp(2))
+            host.addView(chip, lp)
+        }
+        chipsRow.removeAllViews()
+        chipsRow.addView(host)
+    }
+
+    private fun categoryName(category: Int): String = when (category) {
+        android.content.pm.ApplicationInfo.CATEGORY_GAME -> str("category_gaming")
+        android.content.pm.ApplicationInfo.CATEGORY_AUDIO -> str("category_audio")
+        android.content.pm.ApplicationInfo.CATEGORY_VIDEO -> str("category_video")
+        android.content.pm.ApplicationInfo.CATEGORY_IMAGE -> str("category_image")
+        android.content.pm.ApplicationInfo.CATEGORY_SOCIAL -> str("category_social")
+        android.content.pm.ApplicationInfo.CATEGORY_NEWS -> str("category_news")
+        android.content.pm.ApplicationInfo.CATEGORY_MAPS -> str("category_maps")
+        android.content.pm.ApplicationInfo.CATEGORY_PRODUCTIVITY -> str("category_productivity")
+        android.content.pm.ApplicationInfo.CATEGORY_ACCESSIBILITY -> str("category_accessibility")
+        else -> str("category_other")
     }
 
     private fun filtered(): List<AppInfo> {
@@ -335,10 +398,18 @@ class AppDrawerView(
         }
         rows = out
         scrollOffset = scrollOffset.coerceIn(0, maxScroll())
+        // reset the pool: data changed, all cached row views are stale
         rowViews.clear()
-        listContainer.removeAllViews()
+        listContainer.attachedViews.clear()
+        var i = listContainer.childCount - 1
+        while (i >= 0) {
+            val child = listContainer.getChildAt(i)
+            if (child !== emptyView) listContainer.removeViewAt(i)
+            i--
+        }
         emptyView.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
-        renderVisible()
+        // schedule window update after the new size is known
+        listContainer.post { listContainer.updateWindow() }
     }
 
     private fun sectionKey(label: String): String {
@@ -366,38 +437,9 @@ class AppDrawerView(
         }
     }
 
-    /** Renders only rows intersecting the viewport (lazy, recycled). */
-    private fun renderVisible() {
-        if (listContainer.childCount > 1 && emptyView.visibility == View.GONE) {
-            // keep only emptyView; row views are re-added below
-        }
-        // remove stale row views (they are keyed and recreated cheaply)
-        var i = listContainer.childCount - 1
-        while (i >= 0) {
-            val child = listContainer.getChildAt(i)
-            if (child !== emptyView) listContainer.removeViewAt(i)
-            i--
-        }
-        if (rows.isEmpty()) return
-        val top = scrollOffset
-        val bottom = scrollOffset + listContainer.height.coerceAtLeast(1)
-        var y = 0
-        for (row in rows) {
-            val rowTop = y
-            val rowBottom = y + row.heightPx
-            y = rowBottom
-            if (rowBottom < top) continue
-            if (rowTop > bottom) break
-            val view = obtainRowView(row)
-            listContainer.addView(view, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, row.heightPx, Gravity.TOP))
-            view.translationY = rowTop.toFloat()
-        }
-    }
-
+    /** Returns a view for [row] from the pool, or builds + binds a new one. */
     private fun obtainRowView(row: Row): LinearLayout {
-        val cached = rowViews[row.key]
-        if (cached != null) return cached
+        rowViews[row.key]?.let { return it }
         return if (row.kind == Row.SECTION) {
             val tv = TextView(context).apply {
                 text = row.key.removePrefix("sec:")
@@ -454,11 +496,17 @@ class AppDrawerView(
             } else {
                 cell.visibility = View.VISIBLE
                 label.text = app.label
-                icon.setImageDrawable(null)
-                repository.loadIcon(app, dp(48)) { bmp ->
-                    if (bmp != null && cell.tag == app.component) icon.setImageBitmap(bmp)
-                }
                 cell.tag = app.component
+                // memory cache hit binds synchronously — no flash on rebinds
+                val cached = repository.iconFromMemory(app, dp(48))
+                if (cached != null) {
+                    icon.setImageBitmap(cached)
+                } else {
+                    icon.setImageDrawable(null)
+                    repository.loadIcon(app, dp(48)) { bmp ->
+                        if (bmp != null && cell.tag == app.component) icon.setImageBitmap(bmp)
+                    }
+                }
                 cell.setOnClickListener { host.onAppClicked(app) }
                 cell.setOnLongClickListener { host.onAppLongClicked(app) }
             }
@@ -476,7 +524,9 @@ class AppDrawerView(
             }
             val icon = ImageView(context)
             icon.scaleType = ImageView.ScaleType.FIT_CENTER
-            repository.loadIcon(app, dp(40)) { bmp ->
+            val cached = repository.iconFromMemory(app, dp(40))
+            if (cached != null) icon.setImageBitmap(cached)
+            else repository.loadIcon(app, dp(40)) { bmp ->
                 if (bmp != null) icon.setImageBitmap(bmp)
             }
             cell.addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)))
@@ -501,7 +551,8 @@ class AppDrawerView(
             .setInterpolator(SpringInterpolator())
             .start()
         searchBox.requestFocus()
-        rebuildRows()
+        // height may still be 0 (view just became visible): update next frame
+        listContainer.post { listContainer.updateWindow() }
     }
 
     fun close() {
