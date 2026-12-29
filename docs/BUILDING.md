@@ -27,6 +27,21 @@ Toolchain binaries live under `$KIMIA_TOOLCHAIN_ROOT` (default `/home/user/andro
 and exceed the session snapshot cap — if they vanish between turns, re-run
 `setup-toolchain.sh`; everything is re-fetched/re-built automatically.
 
+## On GitHub Actions (CI)
+
+`.github/workflows/build-apk.yml` builds with the standard toolchain (AGP 7.4.2 +
+Kotlin 1.8.10 + Gradle 7.6.4, JDK 17 — the root `settings.gradle` / `build.gradle` /
+`app/build.gradle` form a normal Gradle project over the same flat source layout):
+
+- triggers: push to `main` / `arena/**`, pull_request, manual `workflow_dispatch`
+- produces `app/build/outputs/apk/{debug,release}/*.apk` (release signed with the
+  committed debug-grade keystore)
+- verifies both signatures with apksigner inside the job
+- uploads `kimia-debug-apk` and `kimia-release-apk` as run artifacts
+
+Download: repo **Actions** tab → latest “Build APK” run → **Artifacts**.
+To trigger manually: `gh workflow run build-apk.yml -R javadxpro/kimia-launcher`.
+
 ### Signing
 
 Both APKs are signed with `tools/keystore/debug.keystore` (PKCS12, generated with

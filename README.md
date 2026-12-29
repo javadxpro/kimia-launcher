@@ -11,6 +11,10 @@ Root is **not** required. The app itself is fully offline: no internet permissio
 status: source complete · pipeline builds · APKs signed & verified · 14/14 JVM tests passing
 ```
 
+[![Build APK](https://github.com/javadxpro/kimia-launcher/actions/workflows/build-apk.yml/badge.svg)](https://github.com/javadxpro/kimia-launcher/actions/workflows/build-apk.yml)
+
+CI: هر push یا اجرای دستی (workflow_dispatch) هر دو APK را با Gradle/AGP روی GitHub Actions می‌سازد، امضا را با apksigner تأیید می‌کند و APKها را به‌عنوان artifact آپلود می‌کند (تب **Actions** ← آخرین run ← Artifacts).
+
 | Deliverable | Path |
 |---|---|
 | Debug APK (signed) | `build-apk/kimia-debug.apk` |
