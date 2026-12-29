@@ -1,0 +1,12 @@
+# legacy local toolchain copy (do not track)
+.toolchain/
+
+# build intermediates only — final APKs ARE committed as deliverables
+build-apk/gen/
+build-apk/classes/
+build-apk/dex/
+build-apk/res.zip
+build-apk/base.apk
+build-apk/*-unsigned.apk
+build-tests/
+.DS_Store

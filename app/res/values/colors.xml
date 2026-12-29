@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent_default">#FF4FA3E3</color>
+    <color name="panel_light">#CCFFFFFF</color>
+    <color name="panel_dark">#CC1C1B20</color>
+    <color name="text_light">#FF151515</color>
+    <color name="text_dark">#FFF2F2F2</color>
+    <color name="scrim_dark">#66000000</color>
+    <color name="dot_badge">#FFEA4335</color>
+    <color name="divider">#33888888</color>
+    <bool name="light_status">true</bool>
+    <bool name="light_nav">true</bool>
+</resources>

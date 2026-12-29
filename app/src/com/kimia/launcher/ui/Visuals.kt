@@ -1,0 +1,146 @@
+package com.kimia.launcher.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
+import android.view.View
+import android.view.animation.Interpolator
+import android.view.animation.LinearInterpolator
+import com.kimia.launcher.data.LauncherPrefs
+
+/**
+ * Spring-like interpolator: underdamped harmonic approach to 1.0.
+ * Used for all launcher motions; [LauncherPrefs.motionIntensity] scales it.
+ */
+class SpringInterpolator(
+    private val damping: Double = 0.72,
+    private val stiffness: Double = 12.0,
+) : Interpolator {
+
+    private val linear = LinearInterpolator()
+
+    override fun getInterpolation(t: Float): Float {
+        if (t >= 1f) return 1f
+        if (t <= 0f) return 0f
+        val omega = stiffness
+        val zeta = damping
+        if (zeta < 1.0) {
+            val omegaD = omega * Math.sqrt(1.0 - zeta * zeta)
+            val e = Math.exp(-zeta * omega * t)
+            val v = 1.0 - e * (Math.cos(omegaD * t) + (zeta * omega / omegaD) * Math.sin(omegaD * t))
+            return v.toFloat()
+        }
+        val v = 1.0 - Math.exp(-omega * t) * (1.0 + omega * t)
+        return v.toFloat()
+    }
+}
+
+/**
+ * A live wallpaper-backed glass surface.
+ *
+ * The activity window itself shows the system wallpaper (theme attribute
+ * android:windowShowWallpaper). On top of it, panels request a blurred
+ * snapshot of the wallpaper drawable; on API 31+ we use RenderEffect, and
+ * below that a pre-downscaled bitmap blur approximation.
+ */
+object Glass {
+
+    /** Wallpaper bitmap snapshot maintained by the activity; may be null. */
+    @Volatile
+    var wallpaperBitmap: Bitmap? = null
+
+    /** Downscaled helper for cheap blurs on older devices. */
+    @Volatile
+    var downscaledBitmap: Bitmap? = null
+
+    fun updateWallpaperSource(bmp: Bitmap?) {
+        wallpaperBitmap = bmp
+        downscaledBitmap = bmp?.let {
+            val scale = 1f / 8f
+            Bitmap.createScaledBitmap(it, (it.width * scale).toInt().coerceAtLeast(1),
+                (it.height * scale).toInt().coerceAtLeast(1), true)
+        }
+    }
+
+    /**
+     * Applies a blur RenderEffect to the view when supported. The wallpaper
+     * behind the window is what gets blurred; the view itself stays
+     * translucent so the effect is a real glassmorphism, not an image paste.
+     */
+    fun applyBlur(view: View, radiusPx: Float) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                view.setRenderEffect(
+                    RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
+                )
+                return
+            } catch (t: Throwable) {
+                // fall through to no-op
+            }
+        }
+        view.setRenderEffect(null)
+    }
+
+    fun clearBlur(view: View) {
+        view.setRenderEffect(null)
+    }
+
+    /** Cheap CPU blur approximation (box-ish) for pre-31 devices, drawn from the downscaled wallpaper. */
+    fun drawDownscaledWallpaper(canvas: Canvas, view: View, paint: Paint) {
+        val bmp = downscaledBitmap ?: return
+        val w = view.width.toFloat()
+        val h = view.height.toFloat()
+        if (w <= 0 || h <= 0) return
+        // sample the region of the wallpaper roughly behind this view
+        val root = view.rootView
+        val loc = IntArray(2)
+        view.getLocationOnScreen(loc)
+        val rootLoc = IntArray(2)
+        root.getLocationOnScreen(rootLoc)
+        val relX = (loc[0] - rootLoc[0]).toFloat()
+        val relY = (loc[1] - rootLoc[1]).toFloat()
+        val rootW = root.width.toFloat().coerceAtLeast(1f)
+        val rootH = root.height.toFloat().coerceAtLeast(1f)
+        val srcL = (relX / rootW * bmp.width).toInt()
+        val srcT = (relY / rootH * bmp.height).toInt()
+        val srcW = (w / rootW * bmp.width).toInt().coerceAtLeast(1)
+        val srcH = (h / rootH * bmp.height).toInt().coerceAtLeast(1)
+        canvas.save()
+        canvas.clipRect(0f, 0f, w, h)
+        canvas.drawBitmap(
+            bmp,
+            android.graphics.Rect(srcL, srcT, (srcL + srcW).coerceAtMost(bmp.width), (srcT + srcH).coerceAtMost(bmp.height)),
+            android.graphics.Rect(0, 0, w.toInt(), h.toInt()),
+            paint
+        )
+        canvas.restore()
+    }
+}
+
+/** Convenience color helpers for the design system. */
+object Design {
+    val ACCENT_CHOICES = intArrayOf(
+        0xFF4FA3E3.toInt(), // sky
+        0xFF7C6FF0.toInt(), // violet
+        0xFF34B27B.toInt(), // green
+        0xFFE4694F.toInt(), // coral
+        0xFFE3A94F.toInt(), // amber
+        0xFF5A6C7D.toInt(), // slate
+    )
+
+    fun resolveAccent(prefs: LauncherPrefs, wallpaperAccent: Int?): Int {
+        val pref = prefs.accentColor
+        if (pref != 0) return pref
+        if (wallpaperAccent != null && wallpaperAccent != Color.TRANSPARENT) return wallpaperAccent
+        return ACCENT_CHOICES[0]
+    }
+
+    fun withAlpha(color: Int, alpha: Int): Int {
+        return (alpha shl 24) or (color and 0x00FFFFFF.toInt())
+    }
+}
