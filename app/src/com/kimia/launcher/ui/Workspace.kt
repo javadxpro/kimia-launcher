@@ -88,6 +88,24 @@ class WorkspaceCellLayout : ViewGroup {
         return null
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        setMeasuredDimension(w, h)
+        val cw = (w / gridSpec.columns).coerceAtLeast(1)
+        val ch = (h / gridSpec.rows).coerceAtLeast(1)
+        // Children MUST be measured: the default ViewGroup.onMeasure does not
+        // measure children, leaving them with zero size (nothing renders).
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            val lp = child.layoutParams as? CellLayoutParams ?: continue
+            child.measure(
+                MeasureSpec.makeMeasureSpec(lp.item.spanX * cw, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(lp.item.spanY * ch, MeasureSpec.EXACTLY)
+            )
+        }
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val cw = cellWidth().coerceAtLeast(1)
         val ch = cellHeight().coerceAtLeast(1)

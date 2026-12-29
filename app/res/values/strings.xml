@@ -69,5 +69,6 @@
     <string name="about_text">KIMIA Launcher — transparent wallpaper launcher. Works fully offline.</string>
     <string name="wallpaper_changed">Wallpaper changed</string>
     <string name="drawer_empty">No apps found</string>
+    <string name="hint_swipe_up">Swipe up to see all apps · long-press empty space for widgets</string>
     <string name="delete_zone">Remove</string>
 </resources>

@@ -69,5 +69,6 @@
     <string name="about_text">لانچر کیمیا — لانچر شفاف با پس‌زمینه کاغذدیواری. کاملاً آفلاین کار می‌کند.</string>
     <string name="wallpaper_changed">کاغذدیواری عوض شد</string>
     <string name="drawer_empty">برنامه‌ای پیدا نشد</string>
+    <string name="hint_swipe_up">برای دیدن همه برنامه‌ها انگشت را به بالا بکشید · برای ویجت‌ها صفحه را نگه دارید</string>
     <string name="delete_zone">حذف</string>
 </resources>

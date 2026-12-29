@@ -55,16 +55,31 @@ fetch_blob() { # <repo> <git-blob-sha> <out> [chmod+]  (size-verified via blob A
   [ -n "$mode" ] && chmod +x "$out" || true
 }
 
-fetch_contents() { # <repo> <path> <out>
+fetch_contents() { # <repo> <path> <out>  — returns non-zero on failure (caller may skip)
   local repo="$1" path="$2" out="$3"
   if [ -s "$out" ]; then log "[cached] $(basename "$out")"; return 0; fi
-  local size
-  size=$(gh api "repos/$repo/contents/$path" --jq '.size')
-  local sha; sha=$(gh api "repos/$repo/contents/$path" --jq '.sha')
+  local size sha
+  if ! size=$(gh api "repos/$repo/contents/$path" --jq '.size') ; then
+    echo "  [fetch ] FAILED metadata: $repo/$path" >&2; return 1
+  fi
+  if ! sha=$(gh api "repos/$repo/contents/$path" --jq '.sha'); then
+    echo "  [fetch ] FAILED metadata: $repo/$path" >&2; return 1
+  fi
   log "[fetch ] $repo/$path ($size bytes)"
-  gh api "repos/$repo/git/blobs/$sha" --jq '.content' | base64 -d > "$out"
-  local actual; actual=$(stat -c%s "$out")
-  [ "$actual" = "$size" ] || { echo "FATAL: size mismatch for $out ($actual != $size)"; exit 1; }
+  local attempt actual
+  for attempt in 1 2 3; do
+    if gh api "repos/$repo/git/blobs/$sha" --jq '.content' | base64 -d > "$out"; then
+      actual=$(stat -c%s "$out")
+      if [ "$actual" = "$size" ]; then return 0; fi
+      echo "  [fetch ] size mismatch ($actual != $size), retry $attempt" >&2
+    else
+      echo "  [fetch ] download failed (attempt $attempt)" >&2
+    fi
+    rm -f "$out"
+    sleep 2
+  done
+  echo "  [fetch ] FAILED after retries: $repo/$path" >&2
+  return 1
 }
 
 echo "== KIMIA Launcher toolchain setup (v2) =="
@@ -89,8 +104,12 @@ fetch_contents kansas1295/optapp "build-tools/34.0.4/lib/apksigner.jar"  "$ROOT/
 fetch_contents kansas1295/optapp "platforms/android-33/android.jar"      "$ROOT/jars/android-33.jar"
 
 echo "-- Kotlin compiler + libraries --"
-# Donor jar (kotlinManifest.properties template); also kept for reference.
-fetch_contents Cosmic-Ide/kotlinc-android "kotlinc/libs/kotlin-compiler-2.0.0.jar" "$ROOT/jars/kotlin-compiler-2.0.0.jar"
+# Donor jar (kotlinManifest.properties template) — OPTIONAL: not needed for the
+# build (the manifest template is frozen in tools/kotlinc-patch/resources).
+if ! fetch_contents Cosmic-Ide/kotlinc-android "kotlinc/libs/kotlin-compiler-2.0.0.jar" "$ROOT/jars/kotlin-compiler-2.0.0.jar"; then
+  log "[warn  ] optional donor jar fetch failed — skipping (not required)"
+  rm -f "$ROOT/jars/kotlin-compiler-2.0.0.jar"
+fi
 # The working compiler: Android-oriented embeddable 1.7.20-Beta from androlabs.
 fetch_blob RivanParmar/androlabs 718be61535e9d8b9050b856e59095b638a4cacd5 \
   "$ROOT/embeddable/kotlin-compiler-embeddable-1.7.20-Beta.jar"

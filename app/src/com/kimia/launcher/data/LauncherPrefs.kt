@@ -117,6 +117,11 @@ class LauncherPrefs(context: Context) {
         get() = prefs.getInt(KEY_LABEL_SIZE, 12).coerceIn(10, 16)
         set(v) = prefs.edit().putInt(KEY_LABEL_SIZE, v.coerceIn(10, 16)).apply()
 
+    /** True after the first-run home auto-population has run once. */
+    var didInitialPopulate: Boolean
+        get() = prefs.getBoolean(KEY_DID_POPULATE, false)
+        set(v) = prefs.edit().putBoolean(KEY_DID_POPULATE, v).apply()
+
     var showClock: Boolean
         get() = prefs.getBoolean(KEY_CLOCK, true)
         set(v) = prefs.edit().putBoolean(KEY_CLOCK, v).apply()
@@ -226,6 +231,7 @@ class LauncherPrefs(context: Context) {
         const val KEY_DRAWER_ALPHA = "drawer_alphabetical"
         const val KEY_FOLDER_GLASS = "folder_glass"
         const val KEY_ICON_SHAPE = "icon_shape"
+        const val KEY_DID_POPULATE = "did_initial_populate"
         const val KEY_LABEL_SIZE = "label_text_size"
         const val KEY_CLOCK = "show_clock"
 

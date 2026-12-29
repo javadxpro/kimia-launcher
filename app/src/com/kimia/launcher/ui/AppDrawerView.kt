@@ -50,11 +50,31 @@ class AppDrawerView(
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val h = MeasureSpec.getSize(heightMeasureSpec)
             setMeasuredDimension(w, h)
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child === emptyView) continue
+                val lp = child.layoutParams as? FrameLayout.LayoutParams ?: continue
+                child.measure(
+                    MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY)
+                )
+            }
             renderVisible()
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            renderVisible()
+            // Rows keep bounds (0,0,w,rowHeight) and are moved by translationY
+            // (set in renderVisible) — without an explicit layout() call the
+            // children would keep zero-size bounds and render nothing.
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child === emptyView) {
+                    child.layout(l, t, r, b)
+                    continue
+                }
+                val lp = child.layoutParams as? FrameLayout.LayoutParams ?: continue
+                child.layout(0, 0, r - l, lp.height)
+            }
         }
 
         override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {

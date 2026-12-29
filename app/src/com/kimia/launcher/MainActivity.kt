@@ -324,7 +324,51 @@ class MainActivity : android.app.Activity(),
         val recents = apps.filter { prefs.lastLaunch(it.pkg) > 0 }
             .sortedByDescending { prefs.lastLaunch(it.pkg) }
         drawer.showRecents(recents)
+        maybePopulateFirstRun(apps)
         refreshBadgeDots()
+    }
+
+    /**
+     * First run only: place up to 12 apps on page 0 so the home screen is
+     * never empty, then show the drawer hint once.
+     */
+    private fun maybePopulateFirstRun(apps: List<AppInfo>) {
+        if (apps.isEmpty() || prefs.didInitialPopulate) return
+        prefs.didInitialPopulate = true
+        val hasItems = workspacePages.any { page ->
+            page.any { it.type == ItemType.APP || it.type == ItemType.FOLDER }
+        }
+        if (!hasItems) {
+            val layout = cellLayouts.firstOrNull { (it.tag as? DragTargetInfo)?.screen == 0 }
+            val hidden = prefs.hiddenApps()
+            var placed = 0
+            if (layout != null) {
+                for (app in apps) {
+                    if (placed >= 12) break
+                    if (app.pkg in hidden) continue
+                    val item = WorkspaceItem(prefs.nextItemId(), ItemType.APP)
+                    item.screen = 0
+                    item.pkg = app.pkg
+                    item.component = app.component.flattenToString()
+                    item.title = app.label
+                    val target = layout.nearestFreeCell(item, placed % prefs.gridColumns, placed / prefs.gridColumns)
+                    if (target != null) {
+                        item.cellX = target.first
+                        item.cellY = target.second
+                        workspacePages.getOrNull(0)?.add(item)
+                        val cellView = buildItemView(item, 0)
+                        if (cellView != null) {
+                            layout.addView(cellView, WorkspaceCellLayout.CellLayoutParams(item))
+                        }
+                        placed++
+                    }
+                }
+            }
+            saveState()
+        }
+        if (!hasItems) {
+            Toast.makeText(this, str("hint_swipe_up"), Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun refreshBadgeDots() {
@@ -343,7 +387,7 @@ class MainActivity : android.app.Activity(),
     // ---------------- workspace construction ----------------
 
     private fun ensureDefaultLayout() {
-        // only when brand-new: put the clock + a couple of system apps
+        // only when brand-new: put the clock on page 0
         if (workspacePages.isEmpty() || workspacePages[0].isEmpty()) {
             val page = pageOrCreate(0)
             val clock = WorkspaceItem(prefs.nextItemId(), ItemType.CLOCK)
@@ -353,6 +397,9 @@ class MainActivity : android.app.Activity(),
             clock.spanY = 1
             page.add(clock)
             saveState()
+            // CRITICAL: without a rebuild the clock exists only in the model
+            // and the home screen renders completely empty on first launch.
+            rebuildPages()
         }
     }
 
