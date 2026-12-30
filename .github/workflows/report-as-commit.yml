@@ -36,19 +36,19 @@ jobs:
           KIMIA_KEY_PASS: ${{ secrets.KIMIA_KEY_PASS }}
         run: |
           mkdir -p build
-          printf '%s' "$KIMIA_KS_BASE64" | base64 -d > build/custom-keystore.jks
+          if [ -n "$KIMIA_KS_BASE64" ]; then
+            printf '%s' "$KIMIA_KS_BASE64" | base64 -d > build/custom-keystore.jks
+          elif [ -f jxpXkimia.jks ]; then
+            cp jxpXkimia.jks build/custom-keystore.jks
+          fi
           {
-            echo "=== decoded keystore integrity (user must compare with Termux) ==="
-            echo "decoded size: $(stat -c%s build/custom-keystore.jks) bytes"
-            echo "decoded sha256: $(sha256sum build/custom-keystore.jks | cut -d' ' -f1)"
-            echo "magic bytes: $(head -c 4 build/custom-keystore.jks | xxd -p)"
-            echo "    (FEEDFEED = legacy JKS, 3080... = PKCS12/ASN.1)"
+            echo "=== keystore integrity (repo file vs Termux) ==="
+            echo "size: $(stat -c%s build/custom-keystore.jks) bytes"
+            echo "sha256: $(sha256sum build/custom-keystore.jks | cut -d' ' -f1)"
+            echo "magic: $(od -A n -t x1 -N 4 build/custom-keystore.jks | tr -d ' ')"
             echo ""
-            echo "=== keytool PKCS12 (full output) ==="
-            keytool -list -keystore build/custom-keystore.jks -storepass "$KIMIA_KS_PASS" -storetype PKCS12 2>&1 | head -6
-            echo ""
-            echo "=== keytool JKS (full output) ==="
-            keytool -list -keystore build/custom-keystore.jks -storepass "$KIMIA_KS_PASS" -storetype JKS 2>&1 | head -6
+            echo "=== keytool JKS (full output; password from secret) ==="
+            keytool -list -keystore build/custom-keystore.jks -storepass "$KIMIA_KS_PASS" -storetype JKS 2>&1 | head -8
             echo ""
             echo "=== gradle assembleDebug (tail) ==="
             gradle assembleDebug --no-daemon --stacktrace 2>&1 | tail -50
