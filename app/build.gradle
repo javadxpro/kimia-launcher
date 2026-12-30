@@ -3,6 +3,14 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// Optional real signing key: when the CI secret KIMIA_KS_BASE64 is present
+// (decoded by the workflow to build/custom-keystore.jks), BOTH variants are
+// signed with the user's real keystore (e.g. jxpXkimia.jks). Otherwise the
+// committed debug-grade keystore is used so the project always builds.
+def ksEnv = System.getenv("KIMIA_KS_BASE64")
+def customKsFile = rootProject.file("build/custom-keystore.jks")
+def useCustomKs = ksEnv != null && !ksEnv.isEmpty() && customKsFile.exists()
+
 android {
     compileSdk 33
 
@@ -26,20 +34,28 @@ android {
     }
 
     signingConfigs {
-        release {
-            // Debug-grade key committed for CI convenience; replace for real
-            // distribution (see docs/BUILDING.md).
-            storeFile rootProject.file('tools/keystore/debug.keystore')
-            storePassword 'android'
-            keyAlias 'kimia'
-            keyPassword 'android'
+        kimia {
+            if (useCustomKs) {
+                storeFile customKsFile
+                storePassword System.getenv("KIMIA_KS_PASS") ?: ""
+                keyAlias System.getenv("KIMIA_KEY_ALIAS") ?: ""
+                keyPassword System.getenv("KIMIA_KEY_PASS") ?: System.getenv("KIMIA_KS_PASS") ?: ""
+            } else {
+                storeFile rootProject.file('tools/keystore/debug.keystore')
+                storePassword 'android'
+                keyAlias 'kimia'
+                keyPassword 'android'
+            }
         }
     }
 
     buildTypes {
+        debug {
+            signingConfig signingConfigs.kimia
+        }
         release {
             minifyEnabled false
-            signingConfig signingConfigs.release
+            signingConfig signingConfigs.kimia
         }
     }
 

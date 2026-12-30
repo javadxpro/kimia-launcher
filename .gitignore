@@ -10,3 +10,8 @@ build-apk/base.apk
 build-apk/*-unsigned.apk
 build-tests/
 .DS_Store
+
+# never commit keystores or decoded key material
+build/
+*.jks
+*.keystore.b64
