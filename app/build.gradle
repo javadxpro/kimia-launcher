@@ -10,6 +10,19 @@ plugins {
 def ksEnv = System.getenv("KIMIA_KS_BASE64")
 def customKsFile = rootProject.file("build/custom-keystore.jks")
 def useCustomKs = ksEnv != null && !ksEnv.isEmpty() && customKsFile.exists()
+// Explicit store type: JKS magic is FE ED FE ED; anything else (0x30 = ASN.1
+// SEQUENCE) is PKCS12. AGP's default parser caused "DerInputStream.getLength()
+// ... too big" when fed a legacy JKS as PKCS12.
+def customKsType = "PKCS12"
+if (useCustomKs) {
+    customKsFile.withInputStream { ins ->
+        def magic = new byte[4]
+        def n = ins.read(magic)
+        if (n >= 2 && (magic[0] & 0xFF) == 0xFE && (magic[1] & 0xFF) == 0xED) {
+            customKsType = "JKS"
+        }
+    }
+}
 
 android {
     compileSdk 33
@@ -37,6 +50,7 @@ android {
         kimia {
             if (useCustomKs) {
                 storeFile customKsFile
+                storeType customKsType
                 storePassword System.getenv("KIMIA_KS_PASS") ?: ""
                 keyAlias System.getenv("KIMIA_KEY_ALIAS") ?: ""
                 keyPassword System.getenv("KIMIA_KEY_PASS") ?: System.getenv("KIMIA_KS_PASS") ?: ""

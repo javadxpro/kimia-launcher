@@ -1,4 +1,4 @@
-name: Build APK (report as comment)
+name: Build APK (report as commit)
 
 # Diagnostic build whose failure text is committed back to the repo as
 # build-report.txt — readable via the regular GitHub contents API (no blob
@@ -38,15 +38,22 @@ jobs:
           mkdir -p build
           printf '%s' "$KIMIA_KS_BASE64" | base64 -d > build/custom-keystore.jks
           {
-            echo "=== keystore metadata (aliases only) ==="
-            echo "size: $(stat -c%s build/custom-keystore.jks)"
-            keytool -list -keystore build/custom-keystore.jks -storepass "$KIMIA_KS_PASS" -storetype PKCS12 2>&1 | grep -E "Keystore type|alias name|Entry type" || true
-            keytool -list -keystore build/custom-keystore.jks -storepass "$KIMIA_KS_PASS" -storetype JKS 2>&1 | grep -E "Keystore type|alias name|Entry type" || true
+            echo "=== decoded keystore integrity (user must compare with Termux) ==="
+            echo "decoded size: $(stat -c%s build/custom-keystore.jks) bytes"
+            echo "decoded sha256: $(sha256sum build/custom-keystore.jks | cut -d' ' -f1)"
+            echo "magic bytes: $(head -c 4 build/custom-keystore.jks | xxd -p)"
+            echo "    (FEEDFEED = legacy JKS, 3080... = PKCS12/ASN.1)"
+            echo ""
+            echo "=== keytool PKCS12 (full output) ==="
+            keytool -list -keystore build/custom-keystore.jks -storepass "$KIMIA_KS_PASS" -storetype PKCS12 2>&1 | head -6
+            echo ""
+            echo "=== keytool JKS (full output) ==="
+            keytool -list -keystore build/custom-keystore.jks -storepass "$KIMIA_KS_PASS" -storetype JKS 2>&1 | head -6
             echo ""
             echo "=== gradle assembleDebug (tail) ==="
-            gradle assembleDebug --no-daemon --stacktrace 2>&1 | tail -70
+            gradle assembleDebug --no-daemon --stacktrace 2>&1 | tail -50
             echo ""
-            echo "=== exit: $? ==="
+            echo "=== diag v2 ==="
           } > build-report.txt 2>&1 || true
 
       - name: Commit report back to branch
