@@ -1,9 +1,13 @@
-=== keystore integrity (repo file vs Termux) ===
-size: 2301 bytes
-sha256: f950cc6252e4e6d5b951ec4452ee8f4661bd9a57a0ae58ad6bb10f3def403591
-magic: feedfeed
+=== decoded keystore integrity (user must compare with Termux) ===
+decoded size: 2301 bytes
+decoded sha256: f950cc6252e4e6d5b951ec4452ee8f4661bd9a57a0ae58ad6bb10f3def403591
+magic bytes: feedfeed
+    (FEEDFEED = legacy JKS, 3080... = PKCS12/ASN.1)
 
-=== keytool JKS (full output; password from secret) ===
+=== keytool PKCS12 (full output) ===
+keytool error: java.io.IOException: DerInputStream.getLength(): lengthTag=109, too big.
+
+=== keytool JKS (full output) ===
 keytool error: java.io.EOFException
 
 === gradle assembleDebug (tail) ===
@@ -55,7 +59,7 @@ Caused by: java.io.EOFException
 
 * Get more help at https://help.gradle.org
 
-BUILD FAILED in 1m 12s
+BUILD FAILED in 48s
 29 actionable tasks: 29 executed
 
 === diag v2 ===

@@ -36,10 +36,10 @@ jobs:
           KIMIA_KEY_PASS: ${{ secrets.KIMIA_KEY_PASS }}
         run: |
           mkdir -p build
-          if [ -n "$KIMIA_KS_BASE64" ]; then
-            printf '%s' "$KIMIA_KS_BASE64" | base64 -d > build/custom-keystore.jks
-          elif [ -f jxpXkimia.jks ]; then
+          if [ -f jxpXkimia.jks ]; then
             cp jxpXkimia.jks build/custom-keystore.jks
+          elif [ -n "$KIMIA_KS_BASE64" ]; then
+            printf '%s' "$KIMIA_KS_BASE64" | base64 -d > build/custom-keystore.jks
           fi
           {
             echo "=== keystore integrity (repo file vs Termux) ==="

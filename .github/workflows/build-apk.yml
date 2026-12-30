@@ -42,12 +42,13 @@ jobs:
           KIMIA_KS_BASE64: ${{ secrets.KIMIA_KS_BASE64 }}
         run: |
           mkdir -p build
-          if [ -n "$KIMIA_KS_BASE64" ]; then
-            printf '%s' "$KIMIA_KS_BASE64" | base64 -d > build/custom-keystore.jks
-            echo "custom keystore decoded: $(stat -c%s build/custom-keystore.jks) bytes"
-          elif [ -f jxpXkimia.jks ]; then
+          # priority: repo keystore > KIMIA_KS_BASE64 secret > debug keystore
+          if [ -f jxpXkimia.jks ]; then
             cp jxpXkimia.jks build/custom-keystore.jks
             echo "using repo keystore jxpXkimia.jks: $(stat -c%s build/custom-keystore.jks) bytes"
+          elif [ -n "$KIMIA_KS_BASE64" ]; then
+            printf '%s' "$KIMIA_KS_BASE64" | base64 -d > build/custom-keystore.jks
+            echo "custom keystore decoded: $(stat -c%s build/custom-keystore.jks) bytes"
           else
             echo "no custom keystore — signing with the committed debug keystore"
           fi
