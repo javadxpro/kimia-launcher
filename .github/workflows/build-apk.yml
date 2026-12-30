@@ -52,6 +52,18 @@ jobs:
           else
             echo "no custom keystore — signing with the committed debug keystore"
           fi
+          # Supply-chain guard: the custom keystore MUST be exactly this file
+          # (truncated/corrupted secret input once produced silent failures).
+          # Update EXPECTED_KS_SHA when you rotate the key.
+          if [ -f build/custom-keystore.jks ]; then
+            EXPECTED_KS_SHA="d83211bd5818337db99792257670391cc4cc5ecfdfa99dd30886818f726013e6"
+            ACTUAL_KS_SHA="$(sha256sum build/custom-keystore.jks | cut -d' ' -f1)"
+            echo "keystore sha256: $ACTUAL_KS_SHA"
+            if [ "$ACTUAL_KS_SHA" != "$EXPECTED_KS_SHA" ]; then
+              echo "::error::keystore mismatch — expected $EXPECTED_KS_SHA (jxpXkimia.jks, 2328 B)"
+              exit 1
+            fi
+          fi
 
       - name: Build debug + release APKs
         env:
