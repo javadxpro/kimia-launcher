@@ -1,65 +1,68 @@
-=== decoded keystore integrity (user must compare with Termux) ===
-decoded size: 2301 bytes
-decoded sha256: f950cc6252e4e6d5b951ec4452ee8f4661bd9a57a0ae58ad6bb10f3def403591
-magic bytes: feedfeed
-    (FEEDFEED = legacy JKS, 3080... = PKCS12/ASN.1)
+=== keystore integrity (repo file vs Termux) ===
+size: 2328 bytes
+sha256: d83211bd5818337db99792257670391cc4cc5ecfdfa99dd30886818f726013e6
+magic: feedfeed
 
-=== keytool PKCS12 (full output) ===
-keytool error: java.io.IOException: DerInputStream.getLength(): lengthTag=109, too big.
+=== keytool JKS (full output; password from secret) ===
+Keystore type: JKS
+Keystore provider: SUN
 
-=== keytool JKS (full output) ===
-keytool error: java.io.EOFException
+Your keystore contains 1 entry
+
+jxpxkimia, Dec 29, 2026, PrivateKeyEntry, 
+Certificate fingerprint (SHA-256): 64:64:81:18:93:34:DF:E9:09:F1:6E:C4:BC:0E:2C:41:87:B4:65:E7:44:85:FE:8C:25:BD:6F:E0:43:F3:90:AD
+
 
 === gradle assembleDebug (tail) ===
-	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.execute(DefaultPlanExecutor.java:462)
-	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.run(DefaultPlanExecutor.java:379)
-	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
-	at org.gradle.internal.concurrent.ManagedExecutorImpl$1.run(ManagedExecutorImpl.java:49)
-Caused by: java.lang.RuntimeException: com.android.ide.common.signing.KeytoolException: Failed to read key jxpXkimia from store "/home/runner/work/kimia-launcher/kimia-launcher/build/custom-keystore.jks": null
-	at com.android.build.gradle.internal.packaging.IncrementalPackagerBuilder.withSigning(IncrementalPackagerBuilder.java:226)
-	at com.android.build.gradle.tasks.PackageAndroidArtifact.doTask(PackageAndroidArtifact.java:867)
-	at com.android.build.gradle.tasks.PackageAndroidArtifact$IncrementalSplitterRunnable.doExecute(PackageAndroidArtifact.java:1058)
-	at com.android.build.gradle.internal.workeractions.WorkActionAdapter.execute(WorkActionAdapter.kt:39)
-	at org.gradle.workers.internal.DefaultWorkerServer.execute(DefaultWorkerServer.java:63)
-	at org.gradle.workers.internal.NoIsolationWorkerFactory$1$1.create(NoIsolationWorkerFactory.java:66)
-	at org.gradle.workers.internal.NoIsolationWorkerFactory$1$1.create(NoIsolationWorkerFactory.java:62)
-	at org.gradle.internal.classloader.ClassLoaderUtils.executeInClassloader(ClassLoaderUtils.java:100)
-	at org.gradle.workers.internal.NoIsolationWorkerFactory$1.lambda$execute$0(NoIsolationWorkerFactory.java:62)
-	at org.gradle.workers.internal.AbstractWorker$1.call(AbstractWorker.java:44)
-	at org.gradle.workers.internal.AbstractWorker$1.call(AbstractWorker.java:41)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:204)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:199)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:157)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
-	at org.gradle.internal.operations.DefaultBuildOperationExecutor.call(DefaultBuildOperationExecutor.java:73)
-	at org.gradle.workers.internal.AbstractWorker.executeWrappedInBuildOperation(AbstractWorker.java:41)
-	at org.gradle.workers.internal.NoIsolationWorkerFactory$1.execute(NoIsolationWorkerFactory.java:59)
-	at org.gradle.workers.internal.DefaultWorkerExecutor.lambda$submitWork$2(DefaultWorkerExecutor.java:212)
-	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.runExecution(DefaultConditionalExecutionQueue.java:187)
-	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.access$700(DefaultConditionalExecutionQueue.java:120)
-	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner$1.run(DefaultConditionalExecutionQueue.java:162)
-	at org.gradle.internal.Factories$1.create(Factories.java:31)
-	at org.gradle.internal.work.DefaultWorkerLeaseService.withLocks(DefaultWorkerLeaseService.java:249)
-	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:109)
-	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:114)
-	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.runBatch(DefaultConditionalExecutionQueue.java:157)
-	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.run(DefaultConditionalExecutionQueue.java:126)
-	... 2 more
-Caused by: com.android.ide.common.signing.KeytoolException: Failed to read key jxpXkimia from store "/home/runner/work/kimia-launcher/kimia-launcher/build/custom-keystore.jks": null
-	at com.android.ide.common.signing.KeystoreHelper.getCertificateInfo(KeystoreHelper.java:244)
-	at com.android.build.gradle.internal.packaging.IncrementalPackagerBuilder.withSigning(IncrementalPackagerBuilder.java:166)
-	... 32 more
-Caused by: java.io.EOFException
-	at com.android.ide.common.signing.KeystoreHelper.getCertificateInfo(KeystoreHelper.java:220)
-	... 33 more
 
+> Task :app:processDebugManifest
+> Task :app:javaPreCompileDebug
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:compressDebugAssets
+> Task :app:processDebugJavaRes NO-SOURCE
+> Task :app:processDebugManifestForPackage
+> Task :app:checkDebugDuplicateClasses
+> Task :app:desugarDebugFileDependencies
+> Task :app:processDebugResources
+> Task :app:mergeExtDexDebug
+> Task :app:mergeLibDexDebug
+> Task :app:mergeDebugJniLibFolders
+> Task :app:mergeDebugNativeLibs NO-SOURCE
+> Task :app:stripDebugDebugSymbols NO-SOURCE
+> Task :app:validateSigningDebug
+> Task :app:writeDebugAppMetadata
+> Task :app:writeDebugSigningConfigVersions
 
-* Get more help at https://help.gradle.org
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/MainActivity.kt:177:27 'onBackPressed(): Unit' is deprecated. Deprecated in Java
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/MainActivity.kt:466:47 The corresponding parameter in the supertype 'DropTarget' is named 'screenX'. This may cause problems when calling this function with named arguments.
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/MainActivity.kt:466:57 The corresponding parameter in the supertype 'DropTarget' is named 'screenY'. This may cause problems when calling this function with named arguments.
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/MainActivity.kt:472:48 The corresponding parameter in the supertype 'DropTarget' is named 'screenX'. This may cause problems when calling this function with named arguments.
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/MainActivity.kt:472:58 The corresponding parameter in the supertype 'DropTarget' is named 'screenY'. This may cause problems when calling this function with named arguments.
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/MainActivity.kt:634:55 Parameter 'pkg' is never used
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/MainActivity.kt:840:37 Parameter 'item' is never used
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/MainActivity.kt:858:32 Parameter 'item' is never used
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/MainActivity.kt:995:30 Parameter 'v' is never used
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/MainActivity.kt:1095:36 'getActivityInfo(ComponentName, Int): ActivityInfo' is deprecated. Deprecated in Java
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/MainActivity.kt:1095:85 Unnecessary safe call on a non-null receiver of type CharSequence
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/MainActivity.kt:1095:98 Elvis operator (?:) always returns the left operand of non-nullable type String
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/data/AppRepository.kt:89:16 'queryIntentActivities(Intent, Int): (Mutable)List<ResolveInfo!>' is deprecated. Deprecated in Java
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/data/AppRepository.kt:93:13 Variable 'hidden' is never used
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/ui/DragController.kt:78:20 Parameter 'x' is never used
+w: file:///home/runner/work/kimia-launcher/kimia-launcher/app/src/com/kimia/launcher/ui/DragController.kt:78:30 Parameter 'y' is never used
 
-BUILD FAILED in 48s
-29 actionable tasks: 29 executed
+> Task :app:compileDebugJavaWithJavac
+> Task :app:mergeDebugJavaResource
+> Task :app:dexBuilderDebug
+> Task :app:mergeProjectDexDebug
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:assembleDebug
+
+BUILD SUCCESSFUL in 1m 9s
+30 actionable tasks: 30 executed
 
 === diag v2 ===
