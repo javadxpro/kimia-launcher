@@ -4,6 +4,9 @@ name: Build APK (report to file)
 # (reachable via api.github.com even when the log blob host is not).
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-report.yml'
 
 jobs:
   build:
@@ -42,3 +45,5 @@ jobs:
         with:
           name: build-report
           path: report.txt
+
+# retrigger marker: v2
