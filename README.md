@@ -12,13 +12,13 @@ status: source complete · pipeline builds · APKs signed & verified · 14/14 JV
 ```
 
 [![Build APK](https://github.com/javadxpro/kimia-launcher/actions/workflows/build-apk.yml/badge.svg)](https://github.com/javadxpro/kimia-launcher/actions/workflows/build-apk.yml)
-[![Download APK](https://img.shields.io/badge/%D8%AF%D8%A7%D9%86%D9%84%D9%88%D8%AF-APK%20%D8%A2%D8%AE%D8%B1%DB%8C%D9%86-2EA043?style=for-the-badge&logo=android)](https://github.com/javadxpro/kimia-launcher/releases/download/v1.5/app-debug.apk)
+[![Download APK](https://img.shields.io/badge/%D8%AF%D8%A7%D9%86%D9%84%D9%88%D8%AF-APK%20%D8%A2%D8%AE%D8%B1%DB%8C%D9%86-2EA043?style=for-the-badge&logo=android)](https://github.com/javadxpro/kimia-launcher/releases/download/v1.5/app-release.apk)
 
 CI: هر push یا اجرای دستی (workflow_dispatch) هر دو APK را با Gradle/AGP روی GitHub Actions می‌سازد، امضا را با apksigner تأیید می‌کند و APKها را به‌عنوان artifact آپلود می‌کند (تب **Actions** ← آخرین run ← Artifacts). APKهای امضاشده همیشه از لینک ثابت زیر قابل دانلودند:
 
 **📥 لینک ثابت APK (هر push خودش را به‌روز می‌کند):**
 ```
-https://github.com/javadxpro/kimia-launcher/releases/download/v1.5/app-debug.apk
+https://github.com/javadxpro/kimia-launcher/releases/download/v1.5/app-release.apk
 ```
 
 | Deliverable | Path |

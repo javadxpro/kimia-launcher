@@ -68,18 +68,17 @@ jobs:
             fi
           fi
 
-      - name: Build debug + release APKs
+      - name: Build release APK
         env:
           KIMIA_KS_BASE64: ${{ secrets.KIMIA_KS_BASE64 }}
           KIMIA_KS_PASS: ${{ secrets.KIMIA_KS_PASS }}
           KIMIA_KEY_ALIAS: ${{ secrets.KIMIA_KEY_ALIAS }}
           KIMIA_KEY_PASS: ${{ secrets.KIMIA_KEY_PASS }}
-        run: gradle assembleDebug assembleRelease --no-daemon --stacktrace
+        run: gradle assembleRelease --no-daemon --stacktrace
 
-      - name: Verify signatures
+      - name: Verify signature
         run: |
           BT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
-          "$BT/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | sed 's/^/[debug] /'
           "$BT/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | sed 's/^/[release] /'
 
       - name: Attach APKs to GitHub Release (v1.5)
@@ -90,15 +89,8 @@ jobs:
             gh release create v1.5 -R "$GITHUB_REPOSITORY" --title "KIMIA Launcher v1.5" \
               --notes "Automatic build of the latest push (signed with the owner keystore)."
           gh release upload v1.5 -R "$GITHUB_REPOSITORY" --clobber \
-            app/build/outputs/apk/debug/app-debug.apk#kimia-debug.apk \
             app/build/outputs/apk/release/app-release.apk#kimia-release.apk
-          echo "release assets updated"
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: kimia-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          echo "release asset updated"
 
       - name: Upload release APK
         uses: actions/upload-artifact@v4
