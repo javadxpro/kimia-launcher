@@ -26,16 +26,11 @@ import com.kimia.launcher.data.LauncherPrefs
  * App drawer: search + alphabetical sections + recents row over a custom
  * lazy-recycling vertical grid. Pure framework Views (no androidx).
  *
- * LazyGridView implementation notes (stability-critical):
- *  - Rows are attached/detached ONLY from updateWindow(), which must be called
- *    from event contexts (scroll, data change, post-layout), NEVER from
- *    onMeasure/onLayout — attaching children during a layout pass triggers an
- *    infinite requestLayout loop (the "rows flicker / items appear and vanish"
- *    bug this view previously had).
- *  - Row views live in a detached pool ([rowViews]); scrolling only changes
- *    translationY and swaps which pool entries are attached.
- *  - Icons bind from the memory cache synchronously; only true misses go async,
- *    so rebinds never flash.
+ * The list itself is a plain framework ScrollView + vertical LinearLayout:
+ * all rows are real children and scrolling/clipping/flinging is native and
+ * battle-tested. (A hand-rolled sliding-window ViewGroup had touch-state bugs:
+ * stale lastY after interception, window detach churn — rows "vanished" and
+ * the list refused to move. Framework ScrollView eliminates that class.)
  */
 class AppDrawerView(
     context: Context,
@@ -49,222 +44,21 @@ class AppDrawerView(
         fun onAppLongClicked(app: AppInfo): Boolean
     }
 
-    private class Row(val key: String, val heightPx: Int, val kind: Int) {
-        companion object {
-            const val SECTION = 0
-            const val APPS = 1
-        }
-    }
-
     /**
      * Sliding-window lazy grid. See class notes above for the threading rules.
      *
-     * Attachment truth is the VIEW ITSELF (view.parent === this): there is NO
-     * parallel attached-map, because a diverging map caused
-     * "child already has a parent" crashes. rowViews is a detached-capable
-     * pool keyed by row key; every mutation re-checks the real parent.
      */
-    private inner class LazyGridView(context: Context) : ViewGroup(context) {
-
-        private var downY = 0f
-        private var lastY = 0f
-        private var dragging = false
-        private val touchSlop = (resources.displayMetrics.density * 8).toInt()
-        private var velocityTracker: android.view.VelocityTracker? = null
-        private var pendingWindowUpdate = false
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val w = MeasureSpec.getSize(widthMeasureSpec)
-            val h = MeasureSpec.getSize(heightMeasureSpec)
-            setMeasuredDimension(w, h)
-            emptyView.measure(
-                MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
-            )
-            for (i in 0 until childCount) {
-                val child = getChildAt(i)
-                if (child === emptyView) continue
-                val lp = child.layoutParams as? FrameLayout.LayoutParams ?: continue
-                child.measure(
-                    MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY)
-                )
-            }
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val w = r - l
-            emptyView.layout(0, 0, w, b - t)
-            for (i in 0 until childCount) {
-                val child = getChildAt(i)
-                if (child === emptyView) continue
-                child.layout(0, 0, w, child.measuredHeight.coerceAtLeast(1))
-            }
-            if (pendingWindowUpdate) {
-                pendingWindowUpdate = false
-                // outside the layout pass: next frame
-                post { updateWindow() }
-            }
-        }
-
-        /**
-         * Attaches rows intersecting the viewport, detaches the rest.
-         * NEVER call from onMeasure/onLayout (see class notes).
-         * Idempotent under any call pattern: attachment is decided from
-         * view.parent, never from bookkeeping that can diverge.
-         */
-        fun updateWindow() {
-            if (measuredWidth == 0 || measuredHeight == 0) {
-                pendingWindowUpdate = true
-                return
-            }
-            val w = measuredWidth
-            val top = scrollOffset
-            val bottom = scrollOffset + measuredHeight
-
-            var y = 0
-            val visibleKeys = HashSet<String>()
-            for (row in rows) {
-                val rowTop = y
-                val rowBottom = y + row.heightPx
-                y = rowBottom
-                if (rowBottom < top) continue
-                if (rowTop > bottom) break
-                visibleKeys.add(row.key)
-                val view = obtainRowView(row)
-                val parent = view.parent
-                if (parent !== this) {
-                    // defensively detach from any (stale) parent before adding
-                    (parent as? ViewGroup)?.removeView(view)
-                    addView(view, FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, row.heightPx, Gravity.TOP))
-                    view.measure(
-                        MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(row.heightPx, MeasureSpec.EXACTLY)
-                    )
-                }
-                // position immediately so no frame is lost
-                view.translationY = rowTop.toFloat()
-                view.layout(0, 0, w, row.heightPx)
-            }
-
-            // detach rows whose key left the window (truth = child.tag key)
-            var i = childCount - 1
-            while (i >= 0) {
-                val child = getChildAt(i)
-                if (child !== emptyView) {
-                    val key = child.tag as? String
-                    if (key == null || key !in visibleKeys) {
-                        removeViewAt(i)
-                    }
-                }
-                i--
-            }
-            emptyView.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
-            trimPool()
-        }
-
-        /** Drops detached pool entries beyond a sane bound (memory safety). */
-        private fun trimPool() {
-            if (rowViews.size <= 96) return
-            val it = rowViews.entries.iterator()
-            while (it.hasNext() && rowViews.size > 48) {
-                val entry = it.next()
-                if (entry.value.parent == null) it.remove()
-            }
-        }
-
-        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downY = ev.y
-                    lastY = ev.y
-                    dragging = false
-                    velocityTracker?.recycle()
-                    velocityTracker = android.view.VelocityTracker.obtain()
-                    velocityTracker?.addMovement(ev)
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    velocityTracker?.addMovement(ev)
-                    val dy = Math.abs(ev.y - downY)
-                    if (!dragging && dy > touchSlop) dragging = true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    velocityTracker?.recycle()
-                    velocityTracker = null
-                    dragging = false
-                }
-            }
-            return dragging
-        }
-
-        override fun onTouchEvent(ev: MotionEvent): Boolean {
-            velocityTracker?.addMovement(ev)
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    lastY = ev.y
-                    velocityTracker?.recycle()
-                    velocityTracker = android.view.VelocityTracker.obtain()
-                    velocityTracker?.addMovement(ev)
-                    return true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    velocityTracker?.addMovement(ev)
-                    val dy = (lastY - ev.y).toInt()
-                    lastY = ev.y
-                    if (dy != 0) {
-                        scrollOffset = (scrollOffset + dy).coerceIn(0, maxScroll())
-                        updateWindow()
-                    }
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    velocityTracker?.computeCurrentVelocity(1000, 6000f)
-                    val vy = velocityTracker?.yVelocity ?: 0f
-                    velocityTracker?.recycle()
-                    velocityTracker = null
-                    dragging = false
-                    val fling = (-vy / 3).toInt().coerceIn(-measuredHeight, measuredHeight)
-                    if (fling != 0) {
-                        animateScroll((scrollOffset + fling).coerceIn(0, maxScroll()))
-                    }
-                }
-            }
-            return true
-        }
-
-        private fun animateScroll(target: Int) {
-            val from = scrollOffset
-            val delta = target - from
-            if (delta == 0) return
-            val start = System.currentTimeMillis()
-            val duration = (260 * prefs.motionIntensity / 100.0).toInt().coerceIn(120, 480)
-            val interp = SpringInterpolator(0.85)
-            val runner = object : Runnable {
-                override fun run() {
-                    val t = ((System.currentTimeMillis() - start).toFloat() / duration).coerceIn(0f, 1f)
-                    scrollOffset = (from + delta * interp.getInterpolation(t)).toInt()
-                    updateWindow()
-                    if (t < 1f) postOnAnimation(this)
-                }
-            }
-            postOnAnimation(runner)
-        }
-    }
 
     private val panel = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val chipsRow: android.widget.HorizontalScrollView = android.widget.HorizontalScrollView(context)
     private var categoryFilter: Int = -2  // -2 = all categories
     private val searchBox: EditText = EditText(context)
     private val recentsRow: LinearLayout = LinearLayout(context)
-    private val listContainer: LazyGridView = LazyGridView(context)
+    private val scroll: android.widget.ScrollView = android.widget.ScrollView(context)
+    private val rowsContainer: LinearLayout = LinearLayout(context)
     private val emptyView: TextView = TextView(context)
 
     private var apps: List<AppInfo> = emptyList()
-    private var rows: List<Row> = emptyList()
-    private var scrollOffset = 0
-
-    /** Detached row pool (both attached and detached views live here). */
-    private val rowViews = HashMap<String, LinearLayout>()
 
     private val rowHeightPx: Int = dp(76)
     private val sectionHeightPx: Int = dp(30)
@@ -317,9 +111,10 @@ class AppDrawerView(
         emptyView.setTextColor(0x88FFFFFF.toInt())
         emptyView.gravity = Gravity.CENTER
         emptyView.visibility = View.GONE
-        listContainer.addView(emptyView, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
-        panel.addView(listContainer, LinearLayout.LayoutParams(
+        rowsContainer.orientation = LinearLayout.VERTICAL
+        scroll.addView(rowsContainer, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        panel.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         addView(panel, ViewGroup.LayoutParams(
@@ -411,8 +206,14 @@ class AppDrawerView(
     }
 
     private fun rebuildRows() {
+        rowsContainer.removeAllViews()
         val visible = filtered()
-        val out = ArrayList<Row>()
+        if (visible.isEmpty()) {
+            rowsContainer.addView(emptyView, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(160)))
+            emptyView.visibility = View.VISIBLE
+            return
+        }
         val cols = prefs.drawerColumns
         if (prefs.drawerAlphabetical) {
             val grouped = TreeMap<String, MutableList<AppInfo>>()
@@ -420,110 +221,70 @@ class AppDrawerView(
                 grouped.getOrPut(sectionKey(app.label)) { mutableListOf() }.add(app)
             }
             for ((letter, group) in grouped) {
-                out.add(Row("sec:$letter", sectionHeightPx, Row.SECTION))
-                val chunks = group.chunked(cols)
-                for (i in chunks.indices) out.add(Row("apps:$letter:$i", rowHeightPx, Row.APPS))
+                rowsContainer.addView(makeSectionHeader(letter))
+                for (chunk in group.chunked(cols)) rowsContainer.addView(makeAppsRow(chunk))
             }
         } else {
-            val chunks = visible.chunked(cols)
-            for (i in chunks.indices) out.add(Row("plain:$i", rowHeightPx, Row.APPS))
+            for (chunk in visible.chunked(cols)) rowsContainer.addView(makeAppsRow(chunk))
         }
-        rows = out
-        scrollOffset = scrollOffset.coerceIn(0, maxScroll())
-        // reset the pool: data changed, all cached row views are stale
-        rowViews.clear()
-        var i = listContainer.childCount - 1
-        while (i >= 0) {
-            val child = listContainer.getChildAt(i)
-            if (child !== emptyView) listContainer.removeViewAt(i)
-            i--
-        }
-        emptyView.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
-        // schedule window update after the new size is known
-        listContainer.post { listContainer.updateWindow() }
+        scroll.post { scroll.scrollTo(0, 0) }
     }
 
     private fun sectionKey(label: String): String {
         return com.kimia.launcher.data.DrawerSections.sectionKey(label)
     }
 
-    private fun totalHeight(): Int = rows.sumOf { it.heightPx }
+    private fun makeSectionHeader(letter: String): TextView {
+        return TextView(context).apply {
+            text = letter
+            setTextColor(0xDDFFFFFF.toInt())
+            textSize = 14f
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, dp(4), 0)
+            setShadowLayer(3f, 0f, 1.5f, 0x99000000.toInt())
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, sectionHeightPx)
+        }
+    }
 
-    private fun maxScroll(): Int = (totalHeight() - listContainer.height).coerceAtLeast(0)
-
-    private fun appsForRow(row: Row): List<AppInfo> {
+    /** One grid row: exactly [apps] cells (up to drawerColumns). */
+    private fun makeAppsRow(apps: List<AppInfo>): LinearLayout {
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, rowHeightPx)
+        }
         val cols = prefs.drawerColumns
-        return when {
-            prefs.drawerAlphabetical && row.key.startsWith("apps:") -> {
-                val parts = row.key.removePrefix("apps:").split(":")
-                val letter = parts.getOrNull(0) ?: return emptyList()
-                val index = parts.getOrNull(1)?.toIntOrNull() ?: 0
-                apps.filter { sectionKey(it.label) == letter }.chunked(cols).getOrNull(index) ?: emptyList()
+        for (i in 0 until cols) {
+            val cell = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
             }
-            !prefs.drawerAlphabetical && row.key.startsWith("plain:") -> {
-                val index = row.key.removePrefix("plain:").toIntOrNull() ?: 0
-                apps.chunked(cols).getOrNull(index) ?: emptyList()
-            }
-            else -> emptyList()
-        }
-    }
-
-    /** Returns a view for [row] from the pool, or builds + binds a new one. */
-    private fun obtainRowView(row: Row): LinearLayout {
-        rowViews[row.key]?.let { return it }
-        return if (row.kind == Row.SECTION) {
-            val tv = TextView(context).apply {
-                text = row.key.removePrefix("sec:")
-                setTextColor(0xDDFFFFFF.toInt())
+            val icon = ImageView(context)
+            icon.scaleType = ImageView.ScaleType.FIT_CENTER
+            cell.addView(icon, LinearLayout.LayoutParams(dp(48), dp(48)))
+            val label = TextView(context).apply {
+                maxLines = 1
+                textSize = 11f
+                setTextColor(0xFFFFFFFF.toInt())
+                gravity = Gravity.CENTER
                 setShadowLayer(3f, 0f, 1.5f, 0x99000000.toInt())
-                textSize = 14f
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(4), 0, dp(4), 0)
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
             }
-            val container = LinearLayout(context).apply {
-                addView(tv)
-                tag = row.key  // window-detach key (truth for updateWindow)
-            }
-            rowViews[row.key] = container
-            container
-        } else {
-            val container = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-            }
-            for (i in 0 until prefs.drawerColumns) {
-                val cell = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                }
-                val icon = ImageView(context)
-                icon.scaleType = ImageView.ScaleType.FIT_CENTER
-                cell.addView(icon, LinearLayout.LayoutParams(dp(48), dp(48)))
-                val label = TextView(context).apply {
-                    maxLines = 1
-                    textSize = 11f
-                    setTextColor(0xFFFFFFFF.toInt())
-                    gravity = Gravity.CENTER
-                    setShadowLayer(3f, 0f, 1.5f, 0x99000000.toInt())
-                }
-                cell.addView(label, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                container.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-            }
-            container.tag = row.key  // window-detach key (truth for updateWindow)
-            bindAppsRow(container, row)
-            rowViews[row.key] = container
-            container
+            cell.addView(label, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            container.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         }
+        bindAppsRow(container, apps)
+        return container
     }
 
-    private fun bindAppsRow(container: LinearLayout, row: Row) {
-        val appsForRow = appsForRow(row)
+    private fun bindAppsRow(container: LinearLayout, apps: List<AppInfo>) {
         for (i in 0 until prefs.drawerColumns) {
             val cell = container.getChildAt(i) as? LinearLayout ?: continue
             val icon = cell.getChildAt(0) as ImageView
             val label = cell.getChildAt(1) as TextView
-            val app = appsForRow.getOrNull(i)
+            val app = apps.getOrNull(i)
             if (app == null) {
                 cell.visibility = View.INVISIBLE
                 icon.setImageDrawable(null)
@@ -588,8 +349,7 @@ class AppDrawerView(
             .setInterpolator(SpringInterpolator())
             .start()
         searchBox.requestFocus()
-        // height may still be 0 (view just became visible): update next frame
-        listContainer.post { listContainer.updateWindow() }
+        scroll.scrollTo(0, 0)
     }
 
     fun close() {
