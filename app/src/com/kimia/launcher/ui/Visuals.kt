@@ -220,7 +220,9 @@ fun materialYouPalette(primaryColor: Int?, dark: Boolean): MaterialYouPalette {
         h[0] = hue
         h[1] = (sat * satMul).coerceIn(0f, 1f)
         h[2] = lightness
-        return Color.HSVToColor(h)
+        // CRITICAL: 2-arg HSVToColor — the 1-arg overload returns alpha=0,
+        // making every palette color fully transparent (invisible menus!)
+        return Color.HSVToColor(0xFF, h)
     }
     return if (dark) MaterialYouPalette(
         accent = tone(0.78f),
