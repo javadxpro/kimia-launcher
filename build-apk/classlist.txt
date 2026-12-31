@@ -66,6 +66,7 @@
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/settings/SettingsActivity$motion$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/DragController.class
+/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView$applyGlassStyle$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView$bindAppsRow$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView$showRecents$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView$Host.class
@@ -82,6 +83,7 @@
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/SpringInterpolator.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/Glass.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/Design.class
+/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/GlassBackdropDrawable.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/WorkspaceCellLayout.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/WorkspaceCellLayout$CellLayoutParams.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/HomePager.class

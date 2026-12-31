@@ -10,6 +10,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.graphics.Outline
 import java.util.TreeMap
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -330,19 +332,29 @@ class AppDrawerView(
                 rebuildRows()
             }
         })
+
+        // glass backdrop from the very first open(), without waiting for
+        // an external refreshAccents()/applyGlassStyle() call
+        applyGlassStyle(prefs.panelOpacity)
     }
 
     fun applyGlassStyle(opacity: Int) {
-        val alpha = (opacity * 255 / 100).coerceIn(20, 240)
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val base = if (dark) 0x1C1B20 else 0xFFFFFF
-        panel.background = GradientDrawable().apply {
-            cornerRadius = dp(24).toFloat()
-            setColor((alpha shl 24) or (base and 0xFFFFFF))
+        // Backdrop = blurred wallpaper snapshot + tint. RenderEffect is NOT used
+        // here: it blurs the panel's own content (labels turned to unreadable
+        // soup) and cannot blur the wallpaper behind a view.
+        val backdrop = GlassBackdropDrawable(dark, opacity)
+        panel.background = backdrop
+        panel.clipToOutline = true
+        panel.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, dp(24).toFloat())
+            }
         }
-        if (prefs.blurEnabled) Glass.applyBlur(this, prefs.blurIntensity * 1f)
-        else Glass.clearBlur(this)
+        // root consumes clicks so home icons behind the open drawer are safe
+        isClickable = true
+        isFocusable = true
     }
 
     fun setApps(list: List<AppInfo>) {
@@ -463,6 +475,7 @@ class AppDrawerView(
             val tv = TextView(context).apply {
                 text = row.key.removePrefix("sec:")
                 setTextColor(0xDDFFFFFF.toInt())
+                setShadowLayer(3f, 0f, 1.5f, 0x99000000.toInt())
                 textSize = 14f
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(4), 0, dp(4), 0)
@@ -488,9 +501,10 @@ class AppDrawerView(
                 cell.addView(icon, LinearLayout.LayoutParams(dp(48), dp(48)))
                 val label = TextView(context).apply {
                     maxLines = 1
-                    textSize = 10f
-                    setTextColor(0xEEFFFFFF.toInt())
+                    textSize = 11f
+                    setTextColor(0xFFFFFFFF.toInt())
                     gravity = Gravity.CENTER
+                    setShadowLayer(3f, 0f, 1.5f, 0x99000000.toInt())
                 }
                 cell.addView(label, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))

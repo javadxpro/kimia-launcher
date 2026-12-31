@@ -4,7 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
@@ -143,4 +145,48 @@ object Design {
     fun withAlpha(color: Int, alpha: Int): Int {
         return (alpha shl 24) or (color and 0x00FFFFFF.toInt())
     }
+}
+
+
+/**
+ * Glass backdrop for full-screen panels (drawer): draws the wallpaper snapshot
+ * region behind the panel, upscaled from the downscaled snapshot (natural
+ * gaussian-ish softness), plus a translucent tint layer. Unlike RenderEffect —
+ * which blurs the view's OWN content (text becomes unreadable soup) and cannot
+ * see the wallpaper behind a view at all — this keeps text/icons crisp.
+ */
+class GlassBackdropDrawable(
+    private val dark: Boolean,
+    private var tintOpacityPercent: Int,
+) : Drawable() {
+
+    private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val tintPaint = Paint()
+    private val rect = RectF()
+
+    fun setTintOpacity(percent: Int) {
+        tintOpacityPercent = percent
+        invalidateSelf()
+    }
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.isEmpty) return
+        val snap = Glass.downscaledBitmap
+        if (snap != null && !snap.isRecycled) {
+            rect.set(b)
+            // draw the (1/8-scale) snapshot scaled back up: soft, blurred look
+            canvas.drawBitmap(snap, null, rect, bitmapPaint)
+        } else {
+            canvas.drawColor(if (dark) 0xFF14131A.toInt() else 0xFFEFF1F4.toInt())
+        }
+        // tint cap: keep some wallpaper visible through the glass
+        val a = ((tintOpacityPercent.coerceIn(0, 100) * 230) / 100)
+        tintPaint.color = ((a shl 24) or if (dark) 0x14131A else 0xEEF0F3)
+        canvas.drawRect(b, tintPaint)
+    }
+
+    override fun setAlpha(alpha: Int) {}
+    override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
 }

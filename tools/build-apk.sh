@@ -40,8 +40,8 @@ echo "-- 1b. aapt2: link --"
   --java "$BUILD/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 33 \
-  --version-code 4 \
-  --version-name "1.3" \
+  --version-code 5 \
+  --version-name "1.4" \
   --auto-add-overlay \
   "$BUILD/res.zip"
 
