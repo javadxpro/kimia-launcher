@@ -3,7 +3,10 @@
     <string name="app_name">لانچر کیمیا</string>
     <string name="settings_title">تنظیمات کیمیا</string>
     <string name="search_hint">جستجوی برنامه‌ها…</string>
-    <string name="drawer_recents">اخیر</string>
+    <string name="search_pill">جستجو</string>
+    <string name="wallpaper_and_style">والپيپر و استایل</string>
+    <string name="home_settings">تنظیمات خانه</string>
+    <string name="drawer_recents">پیشنهادها</string>
     <string name="app_info">اطلاعات برنامه</string>
     <string name="hide_app">مخفی کردن</string>
     <string name="unhide_app">نمایش</string>

@@ -3,7 +3,10 @@
     <string name="app_name">KIMIA Launcher</string>
     <string name="settings_title">KIMIA Settings</string>
     <string name="search_hint">Search apps…</string>
-    <string name="drawer_recents">Recent</string>
+    <string name="search_pill">Search</string>
+    <string name="wallpaper_and_style">Wallpaper &amp; style</string>
+    <string name="home_settings">Home settings</string>
+    <string name="drawer_recents">Suggestions</string>
     <string name="app_info">App info</string>
     <string name="hide_app">Hide app</string>
     <string name="unhide_app">Unhide</string>

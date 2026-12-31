@@ -42,6 +42,12 @@ class AppDrawerView(
     interface Host {
         fun onAppClicked(app: AppInfo)
         fun onAppLongClicked(app: AppInfo): Boolean
+
+        /** Material You accent for themed icons (drawer). */
+        fun drawerAccent(): Int
+
+        /** Material You accent-container for themed icon backgrounds. */
+        fun drawerAccentContainer(): Int
     }
 
     /**
@@ -52,6 +58,9 @@ class AppDrawerView(
     private val panel = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val chipsRow: android.widget.HorizontalScrollView = android.widget.HorizontalScrollView(context)
     private var categoryFilter: Int = -2  // -2 = all categories
+    private lateinit var searchWrap: FrameLayout
+    private var onSurfaceColor = 0xFFFFFFFF.toInt()
+    private var onSurfaceVariant = 0xB3FFFFFF.toInt()
     private val searchBox: EditText = EditText(context)
     private val recentsRow: LinearLayout = LinearLayout(context)
     private val scroll: android.widget.ScrollView = android.widget.ScrollView(context)
@@ -69,30 +78,22 @@ class AppDrawerView(
 
         searchBox.hint = str("search_hint")
         searchBox.setSingleLine(true)
-        searchBox.setTextColor(Color.WHITE)
-        searchBox.setHintTextColor(0x88FFFFFF.toInt())
         searchBox.setBackgroundColor(Color.TRANSPARENT)
         searchBox.textSize = 16f
-        searchBox.setPadding(dp(12), dp(8), dp(12), dp(8))
-        val searchWrap = FrameLayout(context)
+        searchBox.setPadding(dp(14), dp(10), dp(14), dp(10))
+        searchWrap = FrameLayout(context)
         searchWrap.addView(searchBox)
-        searchWrap.background = GradientDrawable().apply {
-            cornerRadius = dp(14).toFloat()
-            setColor(0x33FFFFFF)
-        }
-        panel.addView(searchWrap, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
 
-        // category chips (games, social, productivity, ...)
+        // category chips — Pixel has none; hidden in pixel mode
         chipsRow.isHorizontalScrollBarEnabled = false
+        chipsRow.visibility = if (prefs.pixelUi) View.GONE else View.VISIBLE
         panel.addView(chipsRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         panel.addView(TextView(context).apply {
             text = str("drawer_recents")
-            setTextColor(0xAAFFFFFF.toInt())
-            textSize = 12f
-            setPadding(dp(4), dp(10), dp(4), dp(4))
+            textSize = 13f
+            setPadding(dp(6), dp(12), dp(6), dp(4))
         })
 
         recentsRow.orientation = LinearLayout.HORIZONTAL
@@ -100,15 +101,7 @@ class AppDrawerView(
         panel.addView(recentsRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        panel.addView(TextView(context).apply {
-            text = "A–Z"
-            setTextColor(0xAAFFFFFF.toInt())
-            textSize = 12f
-            setPadding(dp(4), dp(12), dp(4), dp(4))
-        })
-
         emptyView.text = str("drawer_empty")
-        emptyView.setTextColor(0x88FFFFFF.toInt())
         emptyView.gravity = Gravity.CENTER
         emptyView.visibility = View.GONE
         rowsContainer.orientation = LinearLayout.VERTICAL
@@ -116,6 +109,10 @@ class AppDrawerView(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         panel.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Pixel: search pill lives at the BOTTOM of the drawer
+        panel.addView(searchWrap, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(10) })
 
         addView(panel, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -136,17 +133,28 @@ class AppDrawerView(
     fun applyGlassStyle(opacity: Int) {
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
+        onSurfaceColor = if (dark) 0xFFFFFFFF.toInt() else 0xFF1B1B1F.toInt()
+        onSurfaceVariant = if (dark) 0xB3FFFFFF.toInt() else 0xB31B1B1F.toInt()
+        searchBox.setTextColor(onSurfaceColor)
+        searchBox.setHintTextColor(onSurfaceVariant)
+        searchWrap.background = GradientDrawable().apply {
+            cornerRadius = dp(24).toFloat()
+            setColor(if (dark) 0x18FFFFFF.toInt() else 0x14000000.toInt())
+        }
+        emptyView.setTextColor(onSurfaceVariant)
+        chipsRow.visibility = if (prefs.pixelUi) View.GONE else View.VISIBLE
         // Backdrop = blurred wallpaper snapshot + tint. RenderEffect is NOT used
         // here: it blurs the panel's own content (labels turned to unreadable
         // soup) and cannot blur the wallpaper behind a view.
-        val backdrop = GlassBackdropDrawable(dark, opacity)
+        val backdrop = GlassBackdropDrawable(dark, if (prefs.pixelUi) opacity.coerceAtLeast(88) else opacity)
         panel.background = backdrop
         panel.clipToOutline = true
         panel.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, dp(24).toFloat())
+                outline.setRoundRect(0, 0, view.width, view.height, dp(28).toFloat())
             }
         }
+        if (apps.isNotEmpty()) rebuildRows()
         // root consumes clicks so home icons behind the open drawer are safe
         isClickable = true
         isFocusable = true
@@ -237,8 +245,8 @@ class AppDrawerView(
     private fun makeSectionHeader(letter: String): TextView {
         return TextView(context).apply {
             text = letter
-            setTextColor(0xDDFFFFFF.toInt())
-            textSize = 14f
+            setTextColor(onSurfaceVariant)
+            textSize = 16f
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), 0, dp(4), 0)
             setShadowLayer(3f, 0f, 1.5f, 0x99000000.toInt())
@@ -267,9 +275,8 @@ class AppDrawerView(
             val label = TextView(context).apply {
                 maxLines = 1
                 textSize = 11f
-                setTextColor(0xFFFFFFFF.toInt())
+                setTextColor(onSurfaceColor)
                 gravity = Gravity.CENTER
-                setShadowLayer(3f, 0f, 1.5f, 0x99000000.toInt())
             }
             cell.addView(label, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -295,14 +302,37 @@ class AppDrawerView(
                 cell.visibility = View.VISIBLE
                 label.text = app.label
                 cell.tag = app.component
-                // memory cache hit binds synchronously — no flash on rebinds
-                val cached = repository.iconFromMemory(app, dp(48))
-                if (cached != null) {
-                    icon.setImageBitmap(cached)
+                if (prefs.themedIcons && repository.supportsThemed(app)) {
+                    // Pixel themed icon: tonal background circle + tinted glyph
+                    icon.background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(host.drawerAccentContainer())
+                    }
+                    val glyph = repository.themedGlyphMem(app, dp(48))
+                    if (glyph != null) {
+                        icon.setImageBitmap(glyph)
+                        icon.setColorFilter(host.drawerAccent())
+                    } else {
+                        icon.setImageDrawable(null)
+                        repository.loadThemedGlyph(app, dp(48)) { g ->
+                            if (g != null && cell.tag == app.component) {
+                                icon.setImageBitmap(g)
+                                icon.setColorFilter(host.drawerAccent())
+                            }
+                        }
+                    }
                 } else {
-                    icon.setImageDrawable(null)
-                    repository.loadIcon(app, dp(48)) { bmp ->
-                        if (bmp != null && cell.tag == app.component) icon.setImageBitmap(bmp)
+                    icon.background = null
+                    icon.clearColorFilter()
+                    // memory cache hit binds synchronously — no flash on rebinds
+                    val cached = repository.iconFromMemory(app, dp(48))
+                    if (cached != null) {
+                        icon.setImageBitmap(cached)
+                    } else {
+                        icon.setImageDrawable(null)
+                        repository.loadIcon(app, dp(48)) { bmp ->
+                            if (bmp != null && cell.tag == app.component) icon.setImageBitmap(bmp)
+                        }
                     }
                 }
                 cell.setOnClickListener { host.onAppClicked(app) }
@@ -332,7 +362,7 @@ class AppDrawerView(
                 text = app.label
                 maxLines = 1
                 textSize = 9f
-                setTextColor(0xCCFFFFFF.toInt())
+                setTextColor(onSurfaceVariant)
                 gravity = Gravity.CENTER
             }
             cell.addView(label, LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -359,6 +389,16 @@ class AppDrawerView(
             .setInterpolator(SpringInterpolator(0.85))
             .withEndAction { visibility = View.GONE }
             .start()
+    }
+
+    /** Focuses the search field and opens the keyboard (Pixel search pill). */
+    fun focusSearchField() {
+        post {
+            searchBox.requestFocus()
+            val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                as? android.view.inputmethod.InputMethodManager
+            imm?.showSoftInput(searchBox, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
     }
 
     fun isOpen(): Boolean = visibility == View.VISIBLE

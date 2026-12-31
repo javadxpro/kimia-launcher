@@ -156,6 +156,89 @@ class AppRepository(private val context: Context, private val prefs: LauncherPre
     fun iconFromMemory(app: AppInfo, sizePx: Int): Bitmap? =
         iconCache.getMem(app.component, sizePx)
 
+    // ---------------- themed icons (Material You, Android 13+) ----------------
+
+    /** Components probed to have a monochrome adaptive-icon layer. */
+    private val themedProbed = HashSet<String>()
+
+    /**
+     * True when the app ships an adaptive icon with a monochrome layer
+     * (the Pixel themed-icon prerequisite). Probed once, cached forever.
+     */
+    fun supportsThemed(app: AppInfo): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 33) return false
+        val k = app.component.flattenToString()
+        if (themedProbed.contains(k)) return true
+        val pm = context.packageManager
+        val drawable: Drawable? = try {
+            pm.getActivityIcon(app.component)
+        } catch (t: Throwable) {
+            try {
+                pm.getApplicationIcon(app.pkg)
+            } catch (t2: Throwable) {
+                null
+            }
+        } ?: return false
+        val mono = if (drawable is android.graphics.drawable.AdaptiveIconDrawable)
+            drawable.monochrome else null
+        if (mono != null) {
+            themedProbed.add(k)
+            return true
+        }
+        return false
+    }
+
+    private val glyphMem = object : android.util.LruCache<String, Bitmap>(6 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
+    }
+
+    /** Synchronous themed glyph lookup (white monochrome bitmap). */
+    fun themedGlyphMem(app: AppInfo, sizePx: Int): Bitmap? =
+        glyphMem.get(app.component.flattenToString() + "#" + sizePx)
+
+    /**
+     * Renders the app's monochrome layer as a WHITE glyph bitmap (transparent
+     * background). The UI tints it and draws its own tonal background circle —
+     * decoupling the cache from the wallpaper palette.
+     */
+    fun loadThemedGlyph(app: AppInfo, sizePx: Int, onReady: (Bitmap?) -> Unit) {
+        val cached = themedGlyphMem(app, sizePx)
+        if (cached != null) {
+            onReady(cached)
+            return
+        }
+        bgHandler.post {
+            val bmp = renderThemedGlyph(app, sizePx)
+            mainHandler.post { onReady(bmp) }
+        }
+    }
+
+    private fun renderThemedGlyph(app: AppInfo, sizePx: Int): Bitmap? {
+        val k = app.component.flattenToString() + "#" + sizePx
+        glyphMem.get(k)?.let { return it }
+        val pm = context.packageManager
+        val drawable: Drawable? = try {
+            pm.getActivityIcon(app.component)
+        } catch (t: Throwable) {
+            try {
+                pm.getApplicationIcon(app.pkg)
+            } catch (t2: Throwable) {
+                null
+            }
+        } ?: return null
+        val mono = if (drawable is android.graphics.drawable.AdaptiveIconDrawable)
+            drawable.monochrome ?: return null else return null
+        val inset = (sizePx * 0.06f).toInt()
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val tinted = mono.constantState?.newDrawable()?.mutate() ?: mono.mutate()
+        tinted.setTint(0xFFFFFFFF.toInt())
+        tinted.setBounds(inset, inset, sizePx - inset, sizePx - inset)
+        tinted.draw(canvas)
+        glyphMem.put(k, bitmap)
+        return bitmap
+    }
+
     fun clearIconDiskCache() = iconCache.clearDisk()
 
     /** Icon rendering pipeline (memory LRU + disk cache + lazy drawable rasterization). */

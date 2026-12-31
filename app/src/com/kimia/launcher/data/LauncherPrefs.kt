@@ -122,6 +122,16 @@ class LauncherPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_DID_POPULATE, false)
         set(v) = prefs.edit().putBoolean(KEY_DID_POPULATE, v).apply()
 
+    /** Pixel-style UI: dock, search pill, page dots, At-a-Glance clock. */
+    var pixelUi: Boolean
+        get() = prefs.getBoolean(KEY_PIXEL_UI, true)
+        set(v) = prefs.edit().putBoolean(KEY_PIXEL_UI, v).apply()
+
+    /** Material You themed icons (Android 13+, monochrome layer tinted). */
+    var themedIcons: Boolean
+        get() = prefs.getBoolean(KEY_THEMED_ICONS, true)
+        set(v) = prefs.edit().putBoolean(KEY_THEMED_ICONS, v).apply()
+
     var showClock: Boolean
         get() = prefs.getBoolean(KEY_CLOCK, true)
         set(v) = prefs.edit().putBoolean(KEY_CLOCK, v).apply()
@@ -232,6 +242,8 @@ class LauncherPrefs(context: Context) {
         const val KEY_FOLDER_GLASS = "folder_glass"
         const val KEY_ICON_SHAPE = "icon_shape"
         const val KEY_DID_POPULATE = "did_initial_populate"
+        const val KEY_PIXEL_UI = "pixel_ui"
+        const val KEY_THEMED_ICONS = "themed_icons"
         const val KEY_LABEL_SIZE = "label_text_size"
         const val KEY_CLOCK = "show_clock"
 

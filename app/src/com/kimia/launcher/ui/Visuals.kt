@@ -190,3 +190,55 @@ class GlassBackdropDrawable(
     override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
 }
+
+
+/**
+ * Simplified Material You tonal palette derived from the wallpaper primary
+ * color. Not the full Material Color Utilities HCT engine (unavailable in
+ * this sandbox), but an HSV-based approximation: hue from the wallpaper,
+ * saturation clamped for surfaces, tones per Material role.
+ */
+class MaterialYouPalette(
+    val accent: Int,
+    val onAccent: Int,
+    val accentContainer: Int,
+    val surface: Int,
+    val surfaceContainer: Int,
+    val onSurface: Int,
+    val onSurfaceVariant: Int,
+    val dark: Boolean,
+)
+
+fun materialYouPalette(primaryColor: Int?, dark: Boolean): MaterialYouPalette {
+    val base = primaryColor ?: 0xFF4FA3E3.toInt()
+    val hsv = FloatArray(3)
+    Color.colorToHSV(base, hsv)
+    val hue = hsv[0]
+    val sat = hsv[1].coerceIn(0.18f, 0.85f)
+    fun tone(lightness: Float, satMul: Float = 1f): Int {
+        val h = FloatArray(3)
+        h[0] = hue
+        h[1] = (sat * satMul).coerceIn(0f, 1f)
+        h[2] = lightness
+        return Color.HSVToColor(h)
+    }
+    return if (dark) MaterialYouPalette(
+        accent = tone(0.78f),
+        onAccent = tone(0.18f),
+        accentContainer = tone(0.34f, 0.55f),
+        surface = tone(0.09f, 0.10f),
+        surfaceContainer = tone(0.14f, 0.12f),
+        onSurface = tone(0.93f, 0.06f),
+        onSurfaceVariant = tone(0.72f, 0.10f),
+        dark = true,
+    ) else MaterialYouPalette(
+        accent = tone(0.40f),
+        onAccent = tone(0.99f),
+        accentContainer = tone(0.90f, 0.45f),
+        surface = tone(0.975f, 0.08f),
+        surfaceContainer = tone(0.94f, 0.10f),
+        onSurface = tone(0.17f, 0.10f),
+        onSurfaceVariant = tone(0.44f, 0.12f),
+        dark = false,
+    )
+}

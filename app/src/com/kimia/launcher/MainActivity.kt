@@ -74,6 +74,13 @@ class MainActivity : android.app.Activity(),
 
     private var wallpaperColors: WallpaperColors? = null
     private var accent: Int = Color.TRANSPARENT
+    private var palette: com.kimia.launcher.ui.MaterialYouPalette =
+        com.kimia.launcher.ui.materialYouPalette(null, true)
+    private var lastApps: List<com.kimia.launcher.data.AppInfo> = emptyList()
+    private lateinit var pixelOverlay: LinearLayout
+    private lateinit var pageDots: PageDotsView
+    private lateinit var dockRow: LinearLayout
+    private lateinit var searchPill: TextView
 
     private val wallpaperListener = WallpaperManager.OnColorsChangedListener { colors, which ->
         if (which and WallpaperManager.FLAG_SYSTEM != 0) {
@@ -112,6 +119,38 @@ class MainActivity : android.app.Activity(),
         }
         root.addView(pager, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        // Pixel-style bottom area: page dots + dock + search pill
+        pixelOverlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(12), 0, dp(12), dp(6))
+        }
+        pageDots = PageDotsView(this)
+        pixelOverlay.addView(pageDots, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(14)))
+        dockRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        pixelOverlay.addView(dockRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(68)))
+        searchPill = TextView(this).apply {
+            text = "  " + str("search_pill")
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setPadding(dp(28), dp(10), dp(28), dp(10))
+        }
+        pixelOverlay.addView(searchPill, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(pixelOverlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        pixelOverlay.visibility = if (prefs.pixelUi) View.VISIBLE else View.GONE
+        searchPill.setOnClickListener {
+            if (!drawer.isOpen()) drawer.open()
+            drawer.focusSearchField()
+        }
+        restylePixelOverlay()
 
         drawer = AppDrawerView(this, prefs, repository, this)
         drawer.visibility = View.GONE
@@ -178,6 +217,99 @@ class MainActivity : android.app.Activity(),
         }
     }
 
+    // ---------------- Pixel-style home chrome ----------------
+
+    private fun restylePixelOverlay() {
+        val pillBg = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(26).toFloat()
+            setColor(palette.surfaceContainer and 0x00FFFFFF or (0xD9 shl 24))
+        }
+        searchPill.background = pillBg
+        searchPill.setTextColor(palette.onSurface)
+        searchPill.invalidate()
+        updateDock()
+        pageDots.invalidate()
+    }
+
+    /** Pixel dock: 4 most-launched apps (fallback: first 4 alphabetically). */
+    private fun updateDock() {
+        if (!this::dockRow.isInitialized) return
+        dockRow.removeAllViews()
+        if (!prefs.pixelUi || lastApps.isEmpty()) return
+        val launched = lastApps.filter { prefs.lastLaunch(it.pkg) > 0 }
+            .sortedByDescending { prefs.lastLaunch(it.pkg) }
+        val chosen = (if (launched.size >= 4) launched else launched + lastApps).take(4)
+        for (app in chosen) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x33888888.toInt()), null,
+                    android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(18).toFloat(); setColor(0x01000000)
+                    })
+            }
+            val icon = ImageView(this)
+            icon.scaleType = ImageView.ScaleType.FIT_CENTER
+            bindPixelIcon(icon, app, dp(52))
+            cell.addView(icon)
+            cell.setOnClickListener { launchAppInfo(app) }
+            dockRow.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        }
+    }
+
+    /** Themed (Material You) icon binding used by home/dock. */
+    private fun bindPixelIcon(view: ImageView, app: AppInfo, sizePx: Int) {
+        if (prefs.themedIcons && repository.supportsThemed(app)) {
+            view.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(palette.accentContainer)
+            }
+            val glyph = repository.themedGlyphMem(app, sizePx)
+            if (glyph != null) {
+                view.setImageBitmap(glyph)
+                view.setColorFilter(palette.accent)
+            } else {
+                view.setImageDrawable(null)
+                repository.loadThemedGlyph(app, sizePx) { g ->
+                    if (g != null) {
+                        view.setImageBitmap(g)
+                        view.setColorFilter(palette.accent)
+                    }
+                }
+            }
+        } else {
+            view.background = null
+            view.clearColorFilter()
+            repository.loadIcon(app, sizePx) { bmp ->
+                if (bmp != null) view.setImageBitmap(bmp)
+            }
+        }
+    }
+
+    /** Simple Material-style page indicator dots. */
+    inner class PageDotsView(context: android.content.Context) : View(context) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        private var page = 0
+        private var total = 0
+        fun set(page: Int, total: Int) {
+            this.page = page
+            this.total = total
+            invalidate()
+        }
+        override fun onDraw(canvas: Canvas) {
+            if (total < 2) return
+            val r: Float = dp(2) * 0.85f
+            val gap: Float = dp(8) * 1f
+            val x0 = (width - (total - 1) * gap) / 2f
+            for (i in 0 until total) {
+                paint.color = if (i == page) 0xF2FFFFFF.toInt() else 0x55FFFFFF.toInt()
+                canvas.drawCircle(x0 + i * gap, height / 2f, if (i == page) r * 1.5f else r, paint)
+            }
+        }
+    }
+
     // ---------------- wallpaper + accent (the transparent core) ----------------
 
     private fun refreshWallpaper() {
@@ -201,6 +333,11 @@ class MainActivity : android.app.Activity(),
         }
     }
 
+    private fun isDarkMode(): Boolean {
+        return (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+    }
+
     private fun refreshAccents() {
         val wAccent = try {
             wallpaperColors?.primaryColor?.toArgb()
@@ -208,7 +345,10 @@ class MainActivity : android.app.Activity(),
             null
         }
         accent = Design.resolveAccent(prefs, wAccent)
+        palette = com.kimia.launcher.ui.materialYouPalette(
+            wallpaperColors?.primaryColor?.toArgb(), isDarkMode())
         drawer.applyGlassStyle(prefs.panelOpacity)
+        updateDock()
     }
 
     private fun applyEdgeToEdge() {
@@ -314,12 +454,18 @@ class MainActivity : android.app.Activity(),
     // ---------------- pager callbacks ----------------
 
     override fun onPageChanged(page: Int, total: Int) {
+            pageDots.set(page, total)
         // page indicator handled visually by pager; nothing to persist here
     }
 
     // ---------------- repository callbacks ----------------
 
+    override fun drawerAccent(): Int = palette.accent
+
+    override fun drawerAccentContainer(): Int = palette.accentContainer
+
     override fun onAppsChanged(apps: List<AppInfo>) {
+        lastApps = apps
         drawer.setApps(apps)
         val recents = apps.filter { prefs.lastLaunch(it.pkg) > 0 }
             .sortedByDescending { prefs.lastLaunch(it.pkg) }
@@ -697,9 +843,7 @@ class MainActivity : android.app.Activity(),
             item.pkg,
             0
         )
-        repository.loadIcon(app, iconSizePx()) { bmp ->
-            if (bmp != null) icon.setImageBitmap(bmp)
-        }
+        bindPixelIcon(icon, app, iconSizePx())
 
         cell.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -860,18 +1004,21 @@ class MainActivity : android.app.Activity(),
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
+        val leftAligned = prefs.pixelUi
+        container.gravity = if (leftAligned) Gravity.START else Gravity.CENTER
         val clock = TextClock(this).apply {
             format12Hour = "h:mm"
             format24Hour = "HH:mm"
-            textSize = 34f
+            textSize = if (leftAligned) 46f else 34f
             setTextColor(Color.WHITE)
+            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
             setShadowLayer(4f, 0f, 2f, 0x55000000.toInt())
         }
         container.addView(clock)
         val date = TextClock(this).apply {
-            format12Hour = "EEE, d MMM"
-            format24Hour = "EEE, d MMM"
-            textSize = 12f
+            format12Hour = "EEE, MMM d"
+            format24Hour = "EEE, MMM d"
+            textSize = if (leftAligned) 14f else 12f
             setTextColor(0xBBFFFFFF.toInt())
             setShadowLayer(2f, 0f, 1f, 0x55000000.toInt())
         }
@@ -1118,17 +1265,37 @@ class MainActivity : android.app.Activity(),
     // ---------------- add menu (widgets etc.) ----------------
 
     private fun showWorkspaceMenu(screen: Int) {
-        val options = arrayOf(str("add_widget"), "Wallpaper", str("gesture_settings"))
-        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("KIMIA")
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> showWidgetPicker(screen)
-                    1 -> openWallpaperChooser()
-                    2 -> startActivity(Intent(this, SettingsActivity::class.java))
-                }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(28).toFloat()
+                setColor(palette.surfaceContainer)
             }
-            .show()
+            setPadding(dp(8), dp(10), dp(8), dp(14))
+        }
+        fun row(label: String, onClick: () -> Unit) {
+            val tv = TextView(this).apply {
+                text = label
+                textSize = 16f
+                setTextColor(palette.onSurface)
+                setPadding(dp(24), dp(18), dp(24), dp(18))
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x22000000), null,
+                    android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(16).toFloat(); setColor(0x01000000)
+                    })
+                setOnClickListener { onClick() }
+            }
+            content.addView(tv, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        row(str("add_widget")) { showWidgetPicker(screen) }
+        row(str("wallpaper_and_style")) { openWallpaperChooser() }
+        row(str("home_settings")) { startActivity(Intent(this, SettingsActivity::class.java)) }
+        val pw = android.widget.PopupWindow(
+            content, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        pw.isOutsideTouchable = true
+        content.post { pw.showAtLocation(root, Gravity.BOTTOM, 0, dp(28)) }
     }
 
     private fun openWallpaperChooser() {
