@@ -175,6 +175,7 @@ class MainActivity : android.app.Activity(),
         }
         refreshWallpaper()
         refreshAccents()
+        hideStatusBar(window)
 
         repository.addListener(this)
         repository.start()
@@ -187,7 +188,6 @@ class MainActivity : android.app.Activity(),
     }
 
     override fun onResume() {
-        hideStatusBar(window)
         super.onResume()
         widgets.startListening()
         refreshBadgeDots()
@@ -491,9 +491,6 @@ class MainActivity : android.app.Activity(),
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         }
-        // True fullscreen home: the Android status bar is hidden; its info
-        // (clock, battery, network) is rendered by the launcher itself.
-        hideStatusBar(window)
         if (Build.VERSION.SDK_INT >= 28) {
             val lp = window.attributes
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -507,16 +504,27 @@ class MainActivity : android.app.Activity(),
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideStatusBar(window)
+    }
+
     private fun hideStatusBar(window: Window) {
+        val decor = window.peekDecorView() ?: return  // too early: onWindowFocusChanged re-applies
         if (Build.VERSION.SDK_INT >= 30) {
-            window.insetsController?.let { c ->
-                c.hide(android.view.WindowInsets.Type.statusBars())
-                c.systemBarsBehavior =
+            // PhoneWindow.getInsetsController can NPE while the decor is not
+            // fully attached during onCreate — guard everything.
+            try {
+                val controller = window.insetsController ?: return
+                controller.hide(android.view.WindowInsets.Type.statusBars())
+                controller.systemBarsBehavior =
                     android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } catch (t: Throwable) {
+                // retry happens via onWindowFocusChanged(true)
             }
         } else {
             @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
+            decor.systemUiVisibility = decor.systemUiVisibility or
                 View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         }
     }
