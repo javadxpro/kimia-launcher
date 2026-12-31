@@ -51,6 +51,8 @@
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$PageDotsView.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$BadgeRef.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$DragTargetInfo.class
+/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$StatusRowView.class
+/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$StatusRowView$receiver$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$WhenMappings.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/notifications/BadgeListener.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/notifications/BadgeListener$Companion.class

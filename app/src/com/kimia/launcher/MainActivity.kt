@@ -20,6 +20,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -186,6 +187,7 @@ class MainActivity : android.app.Activity(),
     }
 
     override fun onResume() {
+        hideStatusBar(window)
         super.onResume()
         widgets.startListening()
         refreshBadgeDots()
@@ -489,6 +491,9 @@ class MainActivity : android.app.Activity(),
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         }
+        // True fullscreen home: the Android status bar is hidden; its info
+        // (clock, battery, network) is rendered by the launcher itself.
+        hideStatusBar(window)
         if (Build.VERSION.SDK_INT >= 28) {
             val lp = window.attributes
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -499,6 +504,20 @@ class MainActivity : android.app.Activity(),
             window.navigationBarColor = Color.TRANSPARENT
             window.isStatusBarContrastEnforced = false
             window.isNavigationBarContrastEnforced = false
+        }
+    }
+
+    private fun hideStatusBar(window: Window) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.let { c ->
+                c.hide(android.view.WindowInsets.Type.statusBars())
+                c.systemBarsBehavior =
+                    android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         }
     }
 
@@ -1185,8 +1204,105 @@ class MainActivity : android.app.Activity(),
             setShadowLayer(2f, 0f, 1f, 0x55000000.toInt())
         }
         container.addView(date)
+        // launcher-drawn status row (status bar is now hidden):
+        // battery % + charging state + wifi/cell presence
+        val statusRow = StatusRowView(this)
+        container.addView(statusRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(18)).apply { topMargin = dp(4) })
         if (!prefs.showClock) container.visibility = View.GONE
         return container
+    }
+
+    /** Replaces the hidden Android status bar: battery, charging, network. */
+    inner class StatusRowView(context: android.content.Context) : View(context) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = dp(12) * 1f
+            color = 0xDDFFFFFF.toInt()
+            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+        }
+        private val boltPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF4ADE80.toInt()
+        }
+        private var batteryPct = 0
+        private var charging = false
+        private var wifi = false
+        private var cell = false
+        private val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context?, i: Intent) {
+                val level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+                val scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1)
+                val status = i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+                if (level >= 0 && scale > 0) batteryPct = level * 100 / scale
+                charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == android.os.BatteryManager.BATTERY_STATUS_FULL
+                invalidate()
+            }
+        }
+
+        init {
+            val f = android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+            context.registerReceiver(receiver, f)
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            updateNetwork()
+        }
+
+        override fun onDetachedFromWindow() {
+            super.onDetachedFromWindow()
+            try { context.unregisterReceiver(receiver) } catch (t: Throwable) {}
+        }
+
+        private fun updateNetwork() {
+            try {
+                val cm = getSystemService(android.net.ConnectivityManager::class.java)
+                val net = cm?.activeNetwork
+                val caps = net?.let { cm.getNetworkCapabilities(it) }
+                wifi = caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+                cell = caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) == true
+            } catch (t: Throwable) {
+                wifi = false
+                cell = false
+            }
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val y = height * 0.72f
+            var x = 0f
+            // network glyph
+            fun fd(v: Int): Float = dp(v) * 1f
+            if (wifi) {
+                canvas.drawArc(0f, y - fd(7), fd(11), y + fd(7), 220f, 100f, false, paint)
+                canvas.drawArc(fd(2), y - fd(4), fd(9), y + fd(4), 220f, 100f, false, paint)
+                canvas.drawCircle(fd(5), y + fd(2), fd(1), paint)
+                x = fd(15)
+            } else if (cell) {
+                for (i in 0 until 4) {
+                    val h = fd(3 + i * 2)
+                    paint.alpha = if (i == 3) 90 else 220
+                    canvas.drawRect(x, y + fd(3) - h, x + fd(3), y + fd(3), paint)
+                    x += fd(4)
+                }
+                paint.alpha = 255
+                x += fd(3)
+            }
+            if (x > 0f) x += fd(6)
+            // battery pill + cap
+            val bw = fd(22)
+            val bh = fd(11)
+            val pillFill = bw * batteryPct / 100f
+            paint.color = if (charging) 0xFF4ADE80.toInt() else 0xDDFFFFFF.toInt()
+            canvas.drawRoundRect(x, y - bh, x + bw, y, bh / 2, bh / 2, paint)
+            paint.color = 0x66000000
+            canvas.drawRoundRect(x + pillFill, y - bh + fd(1), x + bw - fd(1), y - fd(1),
+                bh / 2, bh / 2, paint)
+            canvas.drawRect(x + bw, y - bh / 2 + fd(1), x + bw + fd(2), y - bh / 2 - fd(1) + bh / 2, paint)
+            paint.color = 0xDDFFFFFF.toInt()
+            canvas.drawText("$batteryPct%", x + bw + fd(4), y, paint)
+        }
     }
 
     private fun buildWidgetCell(item: WorkspaceItem): View {
