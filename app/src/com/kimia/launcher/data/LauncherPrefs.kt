@@ -91,6 +91,15 @@ class LauncherPrefs(context: Context) {
         get() = prefs.getInt(KEY_GESTURE_UP, GESTURE_DRAWER)
         set(v) = prefs.edit().putInt(KEY_GESTURE_UP, v).apply()
 
+    var gestureSwipeDown: Int
+        get() = prefs.getInt(KEY_GESTURE_DOWN, GESTURE_SEARCH)
+        set(v) = prefs.edit().putInt(KEY_GESTURE_DOWN, v.coerceIn(0, 5)).apply()
+
+    /** iOS App Library auto-category page appended after the last home page. */
+    var iosLibrary: Boolean
+        get() = prefs.getBoolean(KEY_IOS_LIBRARY, true)
+        set(v) = prefs.edit().putBoolean(KEY_IOS_LIBRARY, v).apply()
+
     var gestureDoubleTap: Int
         get() = prefs.getInt(KEY_GESTURE_DOUBLE, GESTURE_NOTIFICATIONS)
         set(v) = prefs.edit().putInt(KEY_GESTURE_DOUBLE, v).apply()
@@ -244,6 +253,8 @@ class LauncherPrefs(context: Context) {
         const val KEY_DID_POPULATE = "did_initial_populate"
         const val KEY_PIXEL_UI = "pixel_ui"
         const val KEY_THEMED_ICONS = "themed_icons"
+        const val KEY_GESTURE_DOWN = "gesture_swipe_down"
+        const val KEY_IOS_LIBRARY = "ios_app_library"
         const val KEY_LABEL_SIZE = "label_text_size"
         const val KEY_CLOCK = "show_clock"
 

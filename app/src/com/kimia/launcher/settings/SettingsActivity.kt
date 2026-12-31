@@ -102,6 +102,9 @@ class SettingsActivity : Activity() {
         gesturePicker(content, str("label_swipe_up"), prefs.gestureSwipeUp) { v ->
             prefs.gestureSwipeUp = v
         }
+        gesturePicker(content, str("label_swipe_down"), prefs.gestureSwipeDown) { v ->
+            prefs.gestureSwipeDown = v
+        }
         gesturePicker(content, str("label_double_tap"), prefs.gestureDoubleTap) { v ->
             prefs.gestureDoubleTap = v
         }

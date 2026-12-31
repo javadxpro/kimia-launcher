@@ -341,6 +341,14 @@ class AppDrawerView(
         }
     }
 
+    /** Opens the drawer pre-filtered to a category (iOS App Library handoff). */
+    fun setCategory(cat: Int) {
+        categoryFilter = cat
+        buildCategoryChips()
+        rebuildRows()
+        searchBox.setText("")
+    }
+
     fun showRecents(list: List<AppInfo>) {
         recentsRow.removeAllViews()
         if (list.isEmpty()) return
@@ -383,6 +391,8 @@ class AppDrawerView(
     }
 
     fun close() {
+        categoryFilter = -2
+        buildCategoryChips()
         searchBox.setText("")
         animate().translationY(height.toFloat())
             .setDuration(((260 * prefs.motionIntensity / 100.0).toInt().coerceIn(120, 500)).toLong())

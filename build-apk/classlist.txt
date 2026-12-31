@@ -27,7 +27,7 @@
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/KimiaApp.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$onCreate$1.class
-/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$onCreate$7.class
+/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$onCreate$8.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$updateDock$$inlined$sortedByDescending$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$bindPixelIcon$2.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$bindPixelIcon$3.class
@@ -36,12 +36,18 @@
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$applyIconShape$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$applyIconShape$2.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$buildFolderCell$1.class
+/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$showItemMenu$1.class
+/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$showItemMenu$2.class
+/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$showItemMenu$3.class
+/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$showItemMenu$4.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$openFolder$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$showWorkspaceMenu$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$showWorkspaceMenu$2.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$showWorkspaceMenu$3.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$buildAppCell$3$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$buildFolderCell$4$1.class
+/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$LibraryPageView.class
+/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$LibraryPageView$makeCard$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$PageDotsView.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$BadgeRef.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/MainActivity$DragTargetInfo.class
@@ -69,6 +75,7 @@
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/settings/SettingsActivity$buildUi$18.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/settings/SettingsActivity$buildUi$19.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/settings/SettingsActivity$buildUi$20.class
+/home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/settings/SettingsActivity$buildUi$21.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/settings/SettingsActivity$seek$bar$1$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/settings/SettingsActivity$motion$1.class
 /home/user/kimia-launcher/build-apk/classes/com/kimia/launcher/ui/AppDrawerView.class

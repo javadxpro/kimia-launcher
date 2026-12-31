@@ -81,6 +81,7 @@ class MainActivity : android.app.Activity(),
     private lateinit var pageDots: PageDotsView
     private lateinit var dockRow: LinearLayout
     private lateinit var searchPill: TextView
+    private var libraryPage: LibraryPageView? = null
 
     private val wallpaperListener = WallpaperManager.OnColorsChangedListener { colors, which ->
         if (which and WallpaperManager.FLAG_SYSTEM != 0) {
@@ -132,9 +133,10 @@ class MainActivity : android.app.Activity(),
         dockRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            setPadding(dp(10), dp(6), dp(10), dp(6))
         }
         pixelOverlay.addView(dockRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(68)))
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(64)).apply { bottomMargin = dp(4) })
         searchPill = TextView(this).apply {
             text = "  " + str("search_pill")
             textSize = 15f
@@ -217,6 +219,127 @@ class MainActivity : android.app.Activity(),
         }
     }
 
+    // ---------------- iOS App Library ----------------
+
+    /**
+     * iOS-style auto-categorized page: two-column cards, each showing up to
+     * 6 mini icons of one category; tapping a card opens the drawer filtered
+     * to that category (Poco categories handoff).
+     */
+    inner class LibraryPageView(context: android.content.Context) : android.widget.ScrollView(context) {
+
+        private val rows = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(110))
+        }
+
+        init {
+            setBackgroundColor(Color.TRANSPARENT)
+            addView(rows, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
+        fun refresh(apps: List<AppInfo>) {
+            rows.removeAllViews()
+            if (apps.isEmpty()) return
+            val pm = packageManager
+            val grouped = LinkedHashMap<String, Pair<Int, MutableList<AppInfo>>>()
+            for (app in apps) {
+                val ai = try { pm.getApplicationInfo(app.pkg, 0) } catch (t: Throwable) { null }
+                val cat = ai?.category ?: 0
+                val key = if (cat == 0) str("category_other") else categoryName(cat)
+                val entry = grouped.getOrPut(key) { Pair(if (cat == 0) -1 else cat, mutableListOf()) }
+                entry.second.add(app)
+            }
+            val entries = grouped.entries.toList()
+            var i = 0
+            while (i < entries.size) {
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                for (j in 0 until 2) {
+                    val e = entries.getOrNull(i + j)
+                    row.addView(if (e == null) spacerCard() else makeCard(e.key, e.value.first, e.value.second))
+                }
+                rows.addView(row, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                i += 2
+            }
+        }
+
+        private fun spacerCard(): View {
+            return View(context)
+        }
+
+        private fun makeCard(label: String, cat: Int, apps: List<AppInfo>): LinearLayout {
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(26).toFloat()
+                    setColor(palette.surfaceContainer and 0x00FFFFFF or (0xC8 shl 24))
+                }
+                setPadding(dp(10), dp(12), dp(10), dp(8))
+                setOnClickListener {
+                    if (cat >= 0 || true) {
+                        drawer.setCategory(cat)
+                        drawer.open()
+                        drawer.focusSearchField()
+                    }
+                }
+            }
+            val grid = android.widget.GridLayout(context).apply {
+                columnCount = 3
+                rowCount = 2
+            }
+            val size = dp(24)
+            for (app in apps.take(6)) {
+                val iv = ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }
+                val glyph = repository.themedGlyphMem(app, size)
+                if (glyph != null) {
+                    iv.setImageBitmap(glyph)
+                    iv.setColorFilter(palette.accent)
+                } else {
+                    repository.loadIcon(app, size) { bmp ->
+                        if (bmp != null) iv.setImageBitmap(bmp)
+                    }
+                }
+                val lp = android.widget.GridLayout.LayoutParams()
+                lp.width = size
+                lp.height = size
+                lp.setMargins(dp(3), dp(3), dp(3), dp(3))
+                grid.addView(iv, lp)
+            }
+            card.addView(grid, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            val tv = TextView(context).apply {
+                text = label
+                textSize = 11f
+                maxLines = 1
+                setTextColor(palette.onSurface)
+                gravity = Gravity.CENTER
+            }
+            card.addView(tv, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            return card
+        }
+    }
+
+    private fun categoryName(category: Int): String = when (category) {
+        android.content.pm.ApplicationInfo.CATEGORY_GAME -> str("category_gaming")
+        android.content.pm.ApplicationInfo.CATEGORY_AUDIO -> str("category_audio")
+        android.content.pm.ApplicationInfo.CATEGORY_VIDEO -> str("category_video")
+        android.content.pm.ApplicationInfo.CATEGORY_IMAGE -> str("category_image")
+        android.content.pm.ApplicationInfo.CATEGORY_SOCIAL -> str("category_social")
+        android.content.pm.ApplicationInfo.CATEGORY_NEWS -> str("category_news")
+        android.content.pm.ApplicationInfo.CATEGORY_MAPS -> str("category_maps")
+        android.content.pm.ApplicationInfo.CATEGORY_PRODUCTIVITY -> str("category_productivity")
+        android.content.pm.ApplicationInfo.CATEGORY_ACCESSIBILITY -> str("category_accessibility")
+        else -> str("category_other")
+    }
+
     // ---------------- Pixel-style home chrome ----------------
 
     private fun restylePixelOverlay() {
@@ -226,6 +349,11 @@ class MainActivity : android.app.Activity(),
         }
         searchPill.background = pillBg
         searchPill.setTextColor(palette.onSurface)
+        // iOS frosted-glass dock panel
+        dockRow.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(30).toFloat()
+            setColor(palette.surfaceContainer and 0x00FFFFFF or (0xB3 shl 24))
+        }
         searchPill.invalidate()
         updateDock()
         pageDots.invalidate()
@@ -255,7 +383,7 @@ class MainActivity : android.app.Activity(),
             bindPixelIcon(icon, app, dp(52))
             cell.addView(icon)
             cell.setOnClickListener { launchAppInfo(app) }
-            dockRow.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            dockRow.addView(cell, LinearLayout.LayoutParams(dp(62), ViewGroup.LayoutParams.MATCH_PARENT))
         }
     }
 
@@ -411,6 +539,13 @@ class MainActivity : android.app.Activity(),
                         runGesture(prefs.gestureSwipeUp)
                         return true
                     }
+                    // Poco/Pixel: swipe DOWN anywhere -> search (or configured action)
+                    if (-dy > resources.displayMetrics.heightPixels * 0.18f && !drawer.isOpen()) {
+                        gestureTracking = false
+                        root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        runGesture(prefs.gestureSwipeDown)
+                        return true
+                    }
                 }
             }
             MotionEvent.ACTION_UP -> {
@@ -425,7 +560,7 @@ class MainActivity : android.app.Activity(),
             LauncherPrefs.GESTURE_DRAWER -> drawer.toggle()
             LauncherPrefs.GESTURE_NOTIFICATIONS -> expandNotifications()
             LauncherPrefs.GESTURE_SETTINGS -> startActivity(Intent(this, SettingsActivity::class.java))
-            LauncherPrefs.GESTURE_SEARCH -> { drawer.open(); }
+            LauncherPrefs.GESTURE_SEARCH -> { drawer.open(); drawer.focusSearchField(); }
             LauncherPrefs.GESTURE_LOCK -> lockScreen()
         }
     }
@@ -467,6 +602,7 @@ class MainActivity : android.app.Activity(),
     override fun onAppsChanged(apps: List<AppInfo>) {
         lastApps = apps
         drawer.setApps(apps)
+        libraryPage?.refresh(apps)
         val recents = apps.filter { prefs.lastLaunch(it.pkg) > 0 }
             .sortedByDescending { prefs.lastLaunch(it.pkg) }
         drawer.showRecents(recents)
@@ -523,7 +659,13 @@ class MainActivity : android.app.Activity(),
                 val child = layout.getChildAt(i)
                 val badge = child.tag as? BadgeRef ?: continue
                 val count = BadgeListener.badgeCount(badge.pkg)
-                badge.dot.visibility = if (count > 0) View.VISIBLE else View.GONE
+                val tv = badge.dot as? TextView
+                if (count > 0) {
+                    tv?.text = if (count > 99) "99+" else count.toString()
+                    badge.dot.visibility = View.VISIBLE
+                } else {
+                    badge.dot.visibility = View.GONE
+                }
             }
         }
     }
@@ -560,6 +702,15 @@ class MainActivity : android.app.Activity(),
             pager.addPage(pageView)
         }
         if (workspacePages.isEmpty()) pager.addPage(buildPageView(0, mutableListOf(), cols, rows))
+        // iOS App Library: auto-categorized page after the last home page
+        if (prefs.iosLibrary) {
+            val lib = LibraryPageView(this)
+            lib.refresh(lastApps)
+            pager.addPage(lib)
+            libraryPage = lib
+        } else {
+            libraryPage = null
+        }
         dragController.setTargets(dragTargets)
         refreshBadgeDots()
     }
@@ -810,11 +961,22 @@ class MainActivity : android.app.Activity(),
         val icon = ImageView(this)
         icon.scaleType = ImageView.ScaleType.FIT_CENTER
         iconHolder.addView(icon, FrameLayout.LayoutParams(iconSizePx(), iconSizePx(), Gravity.CENTER))
-        val dotView = View(this).apply {
+        val dotView = TextView(this).apply {
             visibility = View.GONE
-            background = circleDrawable()
+            gravity = Gravity.CENTER
+            textSize = 9f
+            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+            setTextColor(Color.WHITE)
+            minHeight = dp(16)
+            minWidth = dp(16)
+            setPadding(dp(4), 0, dp(4), 0)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(0xFFE53935.toInt())
+            }
         }
-        iconHolder.addView(dotView, FrameLayout.LayoutParams(dp(10), dp(10), Gravity.TOP or Gravity.END))
+        iconHolder.addView(dotView, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(16), Gravity.TOP or Gravity.END))
         val iconHolderLp = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         iconHolderLp.gravity = Gravity.CENTER_HORIZONTAL
@@ -1140,31 +1302,69 @@ class MainActivity : android.app.Activity(),
     }
 
     private fun showItemMenu(v: View, item: WorkspaceItem, screen: Int) {
-        val actions = mutableListOf(
-            str("app_info"), str("remove_item"))
-        if (item.type == ItemType.APP) actions.add(str("shortcuts"))
-        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(item.title.ifEmpty { str("folder_title") })
-            .setItems(actions.toTypedArray()) { _, which ->
-                when (which) {
-                    0 -> openAppInfo(item.pkg)
-                    1 -> {
-                        if (item.type == ItemType.WIDGET && item.widgetId >= 0) {
-                            widgets.delete(item.widgetId)
-                        }
-                        workspacePages.getOrNull(screen)?.remove(item)
-                        saveState()
-                        rebuildPages()
-                    }
-                    2 -> {
-                        val app = AppInfo(
-                            item.componentName() ?: ComponentName(item.pkg, ""),
-                            item.title, item.pkg, 0)
-                        showShortcuts(app)
-                    }
-                }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(22).toFloat()
+                setColor(palette.surfaceContainer)
             }
-            .show()
+            setPadding(dp(6), dp(8), dp(6), dp(10))
+        }
+        val title = TextView(this).apply {
+            text = item.title.ifEmpty { str("folder_title") }
+            textSize = 13f
+            setTextColor(palette.onSurfaceVariant)
+            setPadding(dp(20), dp(10), dp(20), dp(6))
+        }
+        content.addView(title)
+        fun row(label: String, onClick: () -> Unit) {
+            val tv = TextView(this).apply {
+                text = label
+                textSize = 15f
+                setTextColor(palette.onSurface)
+                setPadding(dp(20), dp(14), dp(20), dp(14))
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x22000000), null,
+                    android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(16).toFloat(); setColor(0x01000000)
+                    })
+                setOnClickListener { onClick() }
+            }
+            content.addView(tv, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        row(str("app_info")) { openAppInfo(item.pkg) }
+        if (item.type == ItemType.APP) {
+            row(str("shortcuts")) {
+                val app = AppInfo(
+                    item.componentName() ?: ComponentName(item.pkg, ""),
+                    item.title, item.pkg, 0)
+                showShortcuts(app)
+            }
+            row(str("hide_app")) {
+                prefs.setHidden(item.pkg, true)
+                repository.refresh()
+                Toast.makeText(this, str("app_hidden"), Toast.LENGTH_SHORT).show()
+            }
+        }
+        row(str("remove_item")) {
+            if (item.type == ItemType.WIDGET && item.widgetId >= 0) {
+                widgets.delete(item.widgetId)
+            }
+            workspacePages.getOrNull(screen)?.remove(item)
+            saveState()
+            rebuildPages()
+        }
+        val pw = android.widget.PopupWindow(
+            content, dp(230), ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        pw.isOutsideTouchable = true
+        content.post {
+            val loc = IntArray(2)
+            v.getLocationOnScreen(loc)
+            val x = (loc[0] + v.width / 2 - dp(115)).coerceIn(dp(8),
+                resources.displayMetrics.widthPixels - dp(238))
+            pw.showAtLocation(root, Gravity.NO_GRAVITY, x, loc[1] + v.height + dp(6))
+        }
     }
 
     // ---------------- folders ----------------
